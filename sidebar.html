@@ -706,6 +706,8 @@
         <div class="bc-isi">
             <div class="baris-form">
                 <select id="pilih-template-tersimpan"><option value="">— Template tersimpan —</option></select>
+                <button class="aksi kecil" id="btn-acak-template-hf" style="background:#059669;" title="Pilih 1 dari 12 template sopan Frozen Food secara acak">🎲 Acak Frozen Food</button>
+                <button class="aksi kecil" id="btn-acak-template-dlp" style="background:#2563eb;" title="Pilih 1 dari 12 template sopan Lakban & Packing secara acak">🎲 Acak Lakban/DLP</button>
                 <span id="hapus-template-tersimpan" style="display:none;color:#991b1b;cursor:pointer;font-size:12px;">Hapus template ini</span>
             </div>
             <div class="bc-dua-kolom">
@@ -2186,9 +2188,32 @@
 
     document.getElementById('pilih-template-tersimpan').addEventListener('change', (e) => {
         const t = daftarTemplate.find(x => x.id === e.target.value);
-        document.getElementById('hapus-template-tersimpan').style.display = t ? 'inline' : 'none';
-        if (t) document.getElementById('template-pesan').value = t.isi;
+        const bisaHapus = t && !String(t.id).startsWith('bawaan-');
+        document.getElementById('hapus-template-tersimpan').style.display = bisaHapus ? 'inline' : 'none';
+        if (t) {
+            const ta = document.getElementById('template-pesan');
+            ta.value = t.isi;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
     });
+
+    function pilihTemplateAcak(kategori) {
+        const pool = daftarTemplate.filter(t => t.kategori === kategori);
+        if (pool.length === 0) {
+            toast('Template bawaan belum termuat.', 'gagal');
+            return;
+        }
+        const select = document.getElementById('pilih-template-tersimpan');
+        const sekarang = select.value;
+        const kandidat = pool.length > 1 ? pool.filter(t => t.id !== sekarang) : pool;
+        const terpilih = kandidat[Math.floor(Math.random() * kandidat.length)];
+        select.value = terpilih.id;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        toast('Template acak dipilih: ' + terpilih.nama, 'sukses');
+    }
+
+    document.getElementById('btn-acak-template-hf')?.addEventListener('click', () => pilihTemplateAcak('hanmar_food'));
+    document.getElementById('btn-acak-template-dlp')?.addEventListener('click', () => pilihTemplateAcak('dlp'));
 
     document.getElementById('hapus-template-tersimpan').addEventListener('click', async () => {
         const select = document.getElementById('pilih-template-tersimpan');
