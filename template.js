@@ -44,8 +44,8 @@ const TEMPLATE_BAWAAN = [
     {
         id: 'bawaan-hf-06',
         kategori: 'hanmar_food',
-        nama: 'HF #06 — Tawarkan Cek Harga & Flash Sale Webstore',
-        isi: '{Halo|Hai} kakak ✨\n\nTerima kasih sudah menjadi pelanggan setia *Hanmar Food* ya kak 🙏\n\nKalau kakak sedang butuh restok *frozen food*, sekarang stok kami lagi lengkap dan sering ada promo menarik juga lho kak di webstore kami: https://hanmar.id/flash-sale\n\nAtau mau langsung order lewat chat WA ini juga bisa banget kak, tinggal sebutkan saja kebutuhannya 😊',
+        nama: 'HF #06 — Tawarkan Cek Daftar Harga & Promo Frozen Food',
+        isi: '{Halo|Hai} kakak ✨\n\nTerima kasih sudah menjadi pelanggan setia *Hanmar Food* ya kak 🙏\n\nKalau kakak sedang butuh restok *frozen food*, sekarang stok kami lagi lengkap dan sering ada promo menarik juga lho kak.\n\nKalau mau tanya daftar harga terbaru atau langsung order lewat chat WA ini, tinggal sebutkan saja kebutuhannya ya kak 😊',
     },
     {
         id: 'bawaan-hf-07',
