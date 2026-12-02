@@ -681,7 +681,216 @@ async function isiKotakKetikWa(view, teks, opsi = {}) {
     }
 }
 
+/**
+ * Buka chat nomor tujuan di tab WhatsApp Web yang SUDAH tertaut (Admin DLP / Admin HF)
+ * tanpa reload halaman penuh, lalu kirim pesan teks (atau gambar + caption) dengan jeda
+ * mengetik alami. 0 slot perangkat tertaut tambahan!
+ *
+ * @param {Electron.BrowserView} view
+ * @param {string} nomorDigit - format 628xxx
+ * @param {string} teks
+ * @param {{ path: string, tipe: string } | null} lampiran
+ * @param {{ aktif?: boolean, kecepatan?: string }} simulasiMengetik
+ * @param {{ nativeImage?: any, clipboard?: any, sedangAktifDiLayar?: () => boolean }} helper
+ * @returns {Promise<{ ok: boolean, status?: string, pesanError?: string }>}
+ */
+async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMengetik, helper = {}) {
+    const tunda = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wc = view?.webContents;
+    if (!wc || wc.isDestroyed()) {
+        return { ok: false, pesanError: 'Tab WhatsApp Web belum siap.' };
+    }
+
+    // 1. Jika admin sedang membuka tab ini DAN kotak ketik sedang ada isinya, tunggu sampai kosong (maks 60 dtk)
+    //    supaya tidak memotong admin yang sedang membalas chat pelanggan.
+    for (let tunggu = 0; tunggu < 30; tunggu++) {
+        if (helper.sedangAktifDiLayar && helper.sedangAktifDiLayar()) {
+            const adaKetikan = await wc.executeJavaScript(`
+                (function () {
+                    var k = document.querySelector('[data-testid="conversation-compose-box-input"]');
+                    if (!k) return false;
+                    return (k.innerText || k.textContent || '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').trim().length > 0;
+                })()
+            `).catch(() => false);
+            if (adaKetikan) {
+                await tunda(2000);
+                continue;
+            }
+        }
+        break;
+    }
+
+    // 2. Buka room chat target via tautan internal api.whatsapp.com/send (tanpa reload halaman WA Web)
+    const dibuka = await wc.executeJavaScript(`
+        (function () {
+            var a = document.createElement('a');
+            a.href = 'https://api.whatsapp.com/send?phone=' + ${JSON.stringify(String(nomorDigit))};
+            a.rel = 'noopener noreferrer';
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { a.remove(); }, 300);
+            return true;
+        })()
+    `).catch(() => false);
+
+    if (!dibuka) {
+        return { ok: false, pesanError: 'Gagal membuka chat tujuan di WhatsApp Web.' };
+    }
+
+    // Tunggu transisi room chat / cek apakah muncul popup "nomor tidak valid"
+    await tunda(1800);
+    let roomSiap = false;
+    for (let i = 0; i < 24; i++) {
+        const cek = await wc.executeJavaScript(`
+            (function () {
+                var popup = document.querySelector('[data-animate-modal-popup="true"]');
+                if (popup) {
+                    var txt = (popup.innerText || '').toLowerCase();
+                    if (txt.includes('tidak valid') || txt.includes('invalid') || txt.includes('not on whatsapp') || txt.includes('tidak terdaftar')) {
+                        var btnOk = popup.querySelector('[data-testid="popup-controls-ok"], button');
+                        if (btnOk) btnOk.click();
+                        return 'tidak_terdaftar';
+                    }
+                }
+                var kotak = document.querySelector('[data-testid="conversation-compose-box-input"]');
+                return kotak ? 'siap' : 'tunggu';
+            })()
+        `).catch(() => 'tunggu');
+
+        if (cek === 'tidak_terdaftar') {
+            return { ok: false, status: 'tidak_terdaftar' };
+        }
+        if (cek === 'siap') {
+            roomSiap = true;
+            break;
+        }
+        await tunda(500);
+    }
+
+    if (!roomSiap) {
+        return { ok: false, pesanError: 'Kotak ketik WhatsApp Web tidak muncul untuk nomor ini.' };
+    }
+
+    // 3. Simulasi jeda mengetik manusiawi (sebanding panjang teks, maks 15 dtk di WA Web)
+    if (!simulasiMengetik || simulasiMengetik.aktif !== false) {
+        const cps = simulasiMengetik?.kecepatan === 'cepat' ? 10 : (simulasiMengetik?.kecepatan === 'lambat' ? 3.5 : 6);
+        const jedaKetikMs = Math.min(15000, Math.max(2000, Math.round((String(teks || '').length / cps) * 1000)));
+        // Fokus kotak ketik dulu + tunggu seperti orang membaca & mengetik
+        await wc.executeJavaScript(`
+            (function () {
+                var k = document.querySelector('[data-testid="conversation-compose-box-input"]');
+                if (k) k.focus();
+            })()
+        `).catch(() => {});
+        await tunda(jedaKetikMs);
+    }
+
+    // 4. Jika ada lampiran GAMBAR: tempel lewat clipboard ke WA Web, lalu isi caption & kirim
+    if (lampiran && lampiran.tipe === 'image' && lampiran.path && helper.nativeImage && helper.clipboard) {
+        try {
+            const img = helper.nativeImage.createFromPath(lampiran.path);
+            if (!img.isEmpty()) {
+                helper.clipboard.writeImage(img);
+                await wc.executeJavaScript(`
+                    (function () {
+                        var k = document.querySelector('[data-testid="conversation-compose-box-input"]');
+                        if (k) k.focus();
+                    })()
+                `);
+                wc.paste();
+                await tunda(1800);
+
+                // Tempel caption di kotak caption pratinjau media (jika ada teks)
+                if (teks) {
+                    const teksAman = JSON.stringify(teks);
+                    await wc.executeJavaScript(`
+                        (function () {
+                            var kotak = document.querySelector('[data-testid="media-caption-input-container"] [contenteditable="true"]')
+                                || document.querySelector('div[aria-label*="keterangan" i][contenteditable="true"]')
+                                || document.querySelector('div[aria-label*="caption" i][contenteditable="true"]')
+                                || document.querySelector('[data-testid="conversation-compose-box-input"]');
+                            if (!kotak) return false;
+                            kotak.focus();
+                            try {
+                                var dt = new DataTransfer();
+                                dt.setData('text/plain', ${teksAman});
+                                kotak.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+                                kotak.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, composed: true }));
+                            } catch (e) {
+                                document.execCommand('insertText', false, ${teksAman});
+                            }
+                            return true;
+                        })()
+                    `).catch(() => {});
+                    await tunda(700);
+                }
+
+                // Klik tombol kirim pada pratinjau media
+                const terkirimMedia = await wc.executeJavaScript(`
+                    (function () {
+                        var btn = document.querySelector('[data-testid="send"]')
+                            || document.querySelector('div[role="button"][aria-label="Kirim"]')
+                            || document.querySelector('div[role="button"][aria-label="Send"]')
+                            || document.querySelector('button[aria-label="Kirim"]')
+                            || document.querySelector('button[aria-label="Send"]')
+                            || (document.querySelector('span[data-icon="send"], span[data-icon="wds-ic-send-filled"]') || {}).closest?.('button, div[role="button"]');
+                        if (btn) { btn.click(); return true; }
+                        return false;
+                    })()
+                `).catch(() => false);
+
+                if (terkirimMedia) {
+                    await tunda(1500);
+                    return { ok: true };
+                }
+            }
+        } catch {
+            // fallback ke kirim teks biasa di bawah
+        }
+    }
+
+    // 5. Tempel teks ke kotak ketik WA Web (Lexical paste) lalu klik tombol Kirim
+    const terisi = await isiKotakKetikWa(view, teks, { hanyaJikaKosong: false });
+    if (!terisi) {
+        return { ok: false, pesanError: 'Gagal mengisi pesan ke kotak ketik WhatsApp Web.' };
+    }
+
+    await tunda(500 + Math.floor(Math.random() * 500));
+
+    const diklik = await wc.executeJavaScript(`
+        (function () {
+            var btn = document.querySelector('button[aria-label="Kirim"]')
+                || document.querySelector('button[aria-label="Send"]')
+                || document.querySelector('[data-testid="send"]')
+                || document.querySelector('[data-testid="compose-btn-send"]');
+            if (!btn) {
+                var ikon = document.querySelector('span[data-icon="send"], span[data-icon="wds-ic-send-filled"]');
+                if (ikon) btn = ikon.closest('button, div[role="button"]') || ikon;
+            }
+            if (btn) {
+                btn.click();
+                return true;
+            }
+            var k = document.querySelector('[data-testid="conversation-compose-box-input"]');
+            if (k) {
+                k.focus();
+                k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+                return true;
+            }
+            return false;
+        })()
+    `).catch(() => false);
+
+    if (!diklik) {
+        return { ok: false, pesanError: 'Tombol Kirim WhatsApp Web tidak ditemukan.' };
+    }
+
+    await tunda(1200);
+    return { ok: true };
+}
+
 module.exports = {
     bacaBelumDibalasWa, bacaBelumDibalasShopee, bacaBelumDibalasTokped, bacaStatusKoneksi,
-    pesanTerakhirDariPelanggan, isiKotakKetikWa,
+    pesanTerakhirDariPelanggan, isiKotakKetikWa, kirimPesanViaTabWa,
 };

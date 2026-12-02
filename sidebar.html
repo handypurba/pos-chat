@@ -649,7 +649,7 @@
     </details>
 
     <section class="bc-langkah">
-        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan 2 nomor WhatsApp (Admin DLP &amp; Admin HF)</h2><p id="petunjuk-status">Kedua nomor bisa ditautkan bersamaan sekaligus — tidak perlu logout-login lagi.</p></div></div>
+        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan 2 nomor WhatsApp (Admin DLP &amp; Admin HF)</h2><p id="petunjuk-status">Otomatis memakai tab <b>Admin DLP</b> &amp; <b>Admin HF</b> yang sudah tertaut di sidebar kiri (<b>0 slot tambahan</b> — tidak kena limit 4 perangkat).</p></div></div>
         <div class="bc-isi">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
                 <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;">
@@ -2143,23 +2143,30 @@
         const nomorEl = document.getElementById(isHf ? 'nomor-terhubung-hf' : 'nomor-terhubung');
         const qrEl = document.getElementById(isHf ? 'qr-img-hf' : 'qr-img');
         const logoutEl = document.getElementById(isHf ? 'btn-logout-wa-hf' : 'btn-logout-wa');
+        const muatUlangEl = document.getElementById(isHf ? 'btn-muat-ulang-qr-hf' : 'btn-muat-ulang-qr');
 
         if (badgeEl) {
-            const labelStatus = {
-                terhubung: 'Terhubung ✓',
-                'menunggu-scan': 'Siap Scan QR',
-                terputus: 'Belum Terhubung',
-                'sesi-digantikan': 'Sesi Digantikan',
-            }[info.status] || info.status;
+            const labelStatus = info.viaTabWaWeb
+                ? `Via Tab ${info.namaTab || info.label} ✓`
+                : ({
+                    terhubung: 'Terhubung ✓',
+                    'menunggu-scan': 'Siap Scan QR',
+                    terputus: 'Belum Terhubung',
+                    'sesi-digantikan': 'Sesi Digantikan',
+                }[info.status] || info.status);
             badgeEl.textContent = labelStatus;
             badgeEl.style.background = info.status === 'terhubung' ? '#dcfce7' : (info.status === 'menunggu-scan' ? '#fef3c7' : '#e5e7eb');
             badgeEl.style.color = info.status === 'terhubung' ? '#166534' : (info.status === 'menunggu-scan' ? '#92400e' : '#374151');
         }
         if (nomorEl) {
-            nomorEl.textContent = info.nomor ? ('Nomor aktif: +' + info.nomor) : (info.status === 'menunggu-scan' ? 'Scan QR di bawah dengan HP ' + info.label : 'Menunggu koneksi...');
+            if (info.viaTabWaWeb) {
+                nomorEl.innerHTML = `✅ Memakai tab <b>${info.namaTab || info.label}</b> yang sudah tertaut (<b>0 slot tambahan</b> — siap kirim broadcast &amp; penagihan).`;
+            } else {
+                nomorEl.textContent = info.nomor ? ('Nomor aktif: +' + info.nomor) : (info.status === 'menunggu-scan' ? 'Scan QR di bawah dengan HP ' + info.label + ' (atau login di tab ' + info.label + ' sidebar kiri)' : 'Menunggu koneksi...');
+            }
         }
         if (qrEl) {
-            if (info.qr && info.status === 'menunggu-scan') {
+            if (info.qr && info.status === 'menunggu-scan' && !info.viaTabWaWeb) {
                 qrEl.src = info.qr;
                 qrEl.style.display = 'block';
             } else if (info.status === 'terhubung') {
@@ -2167,7 +2174,10 @@
             }
         }
         if (logoutEl) {
-            logoutEl.style.display = info.status === 'terhubung' ? 'inline-block' : 'none';
+            logoutEl.style.display = (info.status === 'terhubung' && !info.viaTabWaWeb) ? 'inline-block' : 'none';
+        }
+        if (muatUlangEl) {
+            muatUlangEl.style.display = info.viaTabWaWeb ? 'none' : 'inline-block';
         }
     }
 

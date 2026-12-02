@@ -818,6 +818,63 @@ function mulaiSetelahLogin() {
     mainWindow.webContents.send('daftar-workspace', workspaces);
     if (workspaces.length > 0) tampilkanWorkspace(workspaces[0].id);
 
+    // Mode 0-Slot Tambahan (owner minta 2 Des 2026): kirim broadcast & penagihan piutang langsung
+    // lewat tab WhatsApp Web "Admin DLP" & "Admin HF" yang SUDAH tertaut di sidebar kiri.
+    const statusTabWaWeb = { dlp: 'terputus', hf: 'terputus' };
+    function cariTabWaWebUntukSlot(slotKey) {
+        const daftarWa = workspaces.filter((ws) => ws.tipe === 'web' && (ws.url || '').includes('web.whatsapp.com') && views[ws.id]);
+        const cocokNama = (ws, daftarKata) => {
+            const nm = String(ws.nama || '').toLowerCase();
+            return daftarKata.some((k) => nm.includes(k));
+        };
+        if (slotKey === 'hf') {
+            return daftarWa.find((ws) => cocokNama(ws, ['admin hf', 'hanmar food', ' hf'])) || null;
+        }
+        return daftarWa.find((ws) => cocokNama(ws, ['admin dlp', ' dlp'])) || null;
+    }
+
+    async function perbaruiStatusTabWaWeb() {
+        let berubah = false;
+        for (const slotKey of ['dlp', 'hf']) {
+            const ws = cariTabWaWebUntukSlot(slotKey);
+            let st = 'terputus';
+            if (ws && views[ws.id]) {
+                try {
+                    const cek = await pantauChatWa.bacaStatusKoneksi(views[ws.id], 'whatsapp');
+                    st = cek === 'terhubung' ? 'terhubung' : 'terputus';
+                } catch {
+                    st = 'terputus';
+                }
+            }
+            if (statusTabWaWeb[slotKey] !== st) {
+                statusTabWaWeb[slotKey] = st;
+                berubah = true;
+            }
+        }
+        if (berubah) {
+            broadcast.segarkanStatusSlot();
+        }
+    }
+
+    broadcast.daftarkanPengirimTabWaWeb({
+        cekStatus: (slotKey) => statusTabWaWeb[slotKey === 'hf' ? 'hf' : 'dlp'] || 'terputus',
+        namaTab: (slotKey) => cariTabWaWebUntukSlot(slotKey)?.nama || (slotKey === 'hf' ? 'Admin HF' : 'Admin DLP'),
+        kirim: async (slotKey, nomorDigit, teks, lampiran, simulasiMengetik) => {
+            const ws = cariTabWaWebUntukSlot(slotKey);
+            if (!ws || !views[ws.id]) {
+                return { ok: false, pesanError: `Tab ${slotKey === 'hf' ? 'Admin HF' : 'Admin DLP'} tidak ditemukan di sidebar.` };
+            }
+            return pantauChatWa.kirimPesanViaTabWa(views[ws.id], nomorDigit, teks, lampiran, simulasiMengetik, {
+                nativeImage,
+                clipboard,
+                sedangAktifDiLayar: () => activeId === ws.id,
+            });
+        },
+    });
+
+    setTimeout(() => perbaruiStatusTabWaWeb().catch(() => {}), 8000);
+    setInterval(() => perbaruiStatusTabWaWeb().catch(() => {}), 10000);
+
     // cek follow-up sekali setelah 2 menit (kasih waktu koneksi WA nyambung dulu), lalu
     // berkala tiap beberapa jam — TIDAK langsung saat baru login supaya tidak dadakan.
     setTimeout(() => jalankanSemuaAturanFollowUp().catch(() => {}), 2 * 60 * 1000);

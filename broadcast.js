@@ -200,22 +200,50 @@ function amankanOpsi(opsi, jumlahPenerima) {
     };
 }
 
+// Pengirim via tab WhatsApp Web yang SUDAH tertaut di sidebar (Admin DLP / Admin HF) —
+// 0 slot perangkat tertaut tambahan! Didaftarkan dari main.js.
+let pengirimTabWaWeb = null;
+
+function daftarkanPengirimTabWaWeb(adapter) {
+    pengirimTabWaWeb = adapter;
+}
+
+function viaTabTerhubung(slotKey = 'dlp') {
+    return pengirimTabWaWeb?.cekStatus?.(slotKey) === 'terhubung';
+}
+
+function statusEfektifSlot(slot) {
+    if (slot.status === 'terhubung') return { status: 'terhubung', viaTabWaWeb: false };
+    if (viaTabTerhubung(slot.key)) return { status: 'terhubung', viaTabWaWeb: true };
+    return { status: slot.status, viaTabWaWeb: false };
+}
+
 /** Kirim kabar perubahan status/QR/nomor slot ke UI (serta listener lama utk slot 'dlp'). */
 function kabariSlot(slot) {
+    const ef = statusEfektifSlot(slot);
     listeners.slotUpdate?.({
         slot: slot.key,
         label: slot.label,
-        status: slot.status,
-        nomor: slot.nomor,
-        qr: slot.status === 'menunggu-scan' ? slot.qrTerakhir : null,
+        status: ef.status,
+        viaTabWaWeb: ef.viaTabWaWeb,
+        namaTab: ef.viaTabWaWeb ? (pengirimTabWaWeb?.namaTab?.(slot.key) || slot.label) : null,
+        nomor: ef.viaTabWaWeb ? null : slot.nomor,
+        qr: ef.status === 'menunggu-scan' ? slot.qrTerakhir : null,
     });
     if (slot.key === 'dlp') {
-        listeners.status?.(slot.status);
-        listeners.nomor?.(slot.nomor);
-        if (slot.status === 'menunggu-scan' && slot.qrTerakhir) {
+        const statusUtama = statusKoneksi('dlp') === 'terhubung' || statusKoneksi('hf') === 'terhubung'
+            ? 'terhubung'
+            : ef.status;
+        listeners.status?.(statusUtama);
+        listeners.nomor?.(ef.viaTabWaWeb ? null : slot.nomor);
+        if (ef.status === 'menunggu-scan' && slot.qrTerakhir) {
             listeners.qr?.(slot.qrTerakhir);
         }
     }
+}
+
+function segarkanStatusSlot() {
+    Object.values(SLOTS).forEach((slot) => kabariSlot(slot));
 }
 
 /** Jadwalkan sambung ulang SEKALI per slot (jangan numpuk kalau dipanggil berkali-kali). */
@@ -377,7 +405,7 @@ function daftarkanListener({ onQr, onStatus, onNomor, onSlotUpdate, onPesanMasuk
 }
 
 function statusKoneksi(slotKey = 'dlp') {
-    return ambilSlot(slotKey).status;
+    return statusEfektifSlot(ambilSlot(slotKey)).status;
 }
 
 function nomorTerhubung(slotKey = 'dlp') {
@@ -386,13 +414,18 @@ function nomorTerhubung(slotKey = 'dlp') {
 }
 
 function semuaSlotStatus() {
-    return Object.values(SLOTS).map((slot) => ({
-        slot: slot.key,
-        label: slot.label,
-        status: slot.status,
-        nomor: nomorTerhubung(slot.key),
-        qr: slot.status === 'menunggu-scan' ? slot.qrTerakhir : null,
-    }));
+    return Object.values(SLOTS).map((slot) => {
+        const ef = statusEfektifSlot(slot);
+        return {
+            slot: slot.key,
+            label: slot.label,
+            status: ef.status,
+            viaTabWaWeb: ef.viaTabWaWeb,
+            namaTab: ef.viaTabWaWeb ? (pengirimTabWaWeb?.namaTab?.(slot.key) || slot.label) : null,
+            nomor: ef.viaTabWaWeb ? null : nomorTerhubung(slot.key),
+            qr: ef.status === 'menunggu-scan' ? slot.qrTerakhir : null,
+        };
+    });
 }
 
 function minta_berhenti() {
@@ -469,9 +502,8 @@ async function tungguJamOperasional(jamOperasional, onLog, lari) {
 /** Kalau koneksi WhatsApp putus di tengah kampanye, TUNGGU sampai tersambung lagi (maksimal 30
  * menit) — jangan menandai sisa penerima "gagal". */
 async function tungguTerhubung(lari, onLog, slotKey = 'dlp') {
-    const slot = ambilSlot(slotKey);
     const mulai = Date.now();
-    while (slot.status !== 'terhubung') {
+    while (statusKoneksi(slotKey) !== 'terhubung') {
         if (lari.berhenti) return false;
         if (Date.now() - mulai > 30 * 60 * 1000) return false;
         onLog({ status: 'menunggu_koneksi' });
@@ -522,8 +554,9 @@ async function jalankanSimulasiMengetik(jid, panjangTeks, kecepatan, slotKey = '
 
 async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran, onLog, jamOperasional, slotKey = 'dlp') {
     const slot = ambilSlot(slotKey);
-    if (slot.status !== 'terhubung') {
-        throw new Error(`WhatsApp ${slot.label} belum terhubung. Scan QR ${slot.label} dulu.`);
+    const efAwal = statusEfektifSlot(slot);
+    if (efAwal.status !== 'terhubung') {
+        throw new Error(`WhatsApp ${slot.label} belum terhubung. Login di tab ${slot.label} (sidebar kiri) atau scan QR dulu.`);
     }
 
     // Jika templatePesan berupa array (Mode Acak Otomatis Beda Template Tiap Pelanggan),
@@ -605,6 +638,36 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
 
             let tahap = 'cek';
             try {
+                const pakaiTabWaWeb = slot.status !== 'terhubung' && viaTabTerhubung(slot.key);
+                const templateAktif = (typeof p.pesan === 'string' && p.pesan.trim())
+                    ? p.pesan
+                    : (poolTemplate ? poolTemplate[i % poolTemplate.length] : templatePesan);
+                const pesan = susunPesan(templateAktif, p.nama);
+
+                if (pakaiTabWaWeb) {
+                    tahap = 'kirim';
+                    const hasilTab = await denganGiliranKirim(() =>
+                        pengirimTabWaWeb.kirim(slot.key, nomorDigit, pesan, lampiran, simulasiMengetik)
+                    );
+                    if (hasilTab?.status === 'tidak_terdaftar') {
+                        onLog({ ...info, status: 'tidak_terdaftar' });
+                        jedaMenunggu = 'singkat';
+                        continue;
+                    }
+                    if (!hasilTab?.ok) {
+                        throw new Error(hasilTab?.pesanError || `Gagal kirim via tab ${slot.label}`);
+                    }
+                    catatTerkirimHariIni();
+                    onLog({ ...info, status: 'terkirim' });
+                    pesanTerkirimSejakIstirahat++;
+
+                    const masihAda = i < daftarPenerima.length - 1;
+                    if (masihAda) {
+                        jedaMenunggu = jedaBatchSetelah > 0 && pesanTerkirimSejakIstirahat >= targetIstirahatBerikutnya ? 'panjang' : 'biasa';
+                    }
+                    continue;
+                }
+
                 const jid = await cekTerdaftarWa(nomorDigit, slot.key);
                 if (!jid) {
                     onLog({ ...info, status: 'tidak_terdaftar' });
@@ -613,10 +676,6 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
                 }
 
                 tahap = 'kirim';
-                const templateAktif = (typeof p.pesan === 'string' && p.pesan.trim())
-                    ? p.pesan
-                    : (poolTemplate ? poolTemplate[i % poolTemplate.length] : templatePesan);
-                const pesan = susunPesan(templateAktif, p.nama);
                 const isi = lampiran ? buatIsiLampiran(lampiran, pesan) : { text: pesan };
 
                 // Antrean global: simulasi mengetik + kirim berlangsung satu pengiriman pada satu waktu.
@@ -661,7 +720,8 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
 }
 
 module.exports = {
-    mulaiKoneksi, mulaiSemuaKoneksi, daftarkanListener, statusKoneksi, nomorTerhubung, semuaSlotStatus,
+    mulaiKoneksi, mulaiSemuaKoneksi, daftarkanListener, daftarkanPengirimTabWaWeb, segarkanStatusSlot,
+    statusKoneksi, nomorTerhubung, semuaSlotStatus,
     kirimBroadcast, minta_berhenti, logout,
     jumlahTerkirimHariIni, BATAS_HARIAN_BAWAAN, BATAS_HARIAN_MAKS, JEDA_LANTAI_DETIK,
 };
