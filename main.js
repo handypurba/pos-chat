@@ -507,7 +507,8 @@ async function asistenAiWa(ws, view) {
         const q = new URLSearchParams({ nama_tab: ws.nama, kontak_nama: pesan.namaPengirim || 'Tidak diketahui' });
         const hasil = await ambilJson(`${cfg.apiBaseUrl}/api/chathub/draf?${q}`, headers);
         if (hasil && hasil.draf) {
-            await pantauChatWa.isiKotakKetikWa(view, hasil.draf);
+            // Hanya isi jika kotak ketik WA sedang KOSONG (jangan tumpuk/dobel kalau draf sebelumnya belum dipakai)
+            await pantauChatWa.isiKotakKetikWa(view, hasil.draf, { hanyaJikaKosong: true });
         }
     } catch {
         // diam-diam -- lihat catatan di atas

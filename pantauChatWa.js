@@ -624,7 +624,8 @@ async function pesanTerakhirDariPelanggan(view) {
  * Jeda acak sebelum mengisi (owner minta 27 Okt 2026, supaya tidak terlihat seperti bot) --
  * pola sama dengan jedaAcak() di broadcast.js, walau di sini risikonya jauh lebih kecil (tidak
  * pernah terkirim ke server WA), tetap dipasang sebagai kehati-hatian tambahan. */
-async function isiKotakKetikWa(view, teks) {
+async function isiKotakKetikWa(view, teks, opsi = {}) {
+    const hanyaJikaKosong = !!opsi.hanyaJikaKosong;
     const jedaMs = Math.floor(400 + Math.random() * 900);
     await new Promise((resolve) => setTimeout(resolve, jedaMs));
 
@@ -633,17 +634,26 @@ async function isiKotakKetikWa(view, teks) {
     (function () {
         var kotak = document.querySelector('[data-testid="conversation-compose-box-input"]');
         if (!kotak) return false;
+        var isiSekarang = (kotak.innerText || kotak.textContent || '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').trim();
+        // Owner minta 2 Des 2026: kalau draf sebelumnya belum dipakai / kotak ketik masih ada isinya,
+        // JANGAN tempel draf AI lagi supaya tidak menumpuk dobel-dobel dan tidak mengganggu ketikan admin.
+        if (${hanyaJikaKosong ? 'true' : 'false'} && isiSekarang.length > 0) {
+            return false;
+        }
         kotak.focus();
-        // document.execCommand('selectAll', ...) kadang gagal pilih isi lama kalau fokus belum
-        // "settle" (race condition) -- draf baru numpuk di belakang draf lama alih-alih
-        // menggantikannya (ditemukan owner 28 Okt 2026). Diganti pakai Selection/Range API
-        // langsung, pasti pilih SELURUH isi kotak apa pun kondisi fokusnya.
-        var range = document.createRange();
-        range.selectNodeContents(kotak);
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
-        document.execCommand('delete', false);
+        if (isiSekarang.length > 0) {
+            var range = document.createRange();
+            range.selectNodeContents(kotak);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            document.execCommand('delete', false);
+            // Cadangan bila Lexical mengabaikan execCommand('delete'): kirim BeforeInput deleteContent
+            var sisa = (kotak.innerText || kotak.textContent || '').replace(/[\\u200B-\\u200D\\uFEFF]/g, '').trim();
+            if (sisa.length > 0) {
+                kotak.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+            }
+        }
 
         // Di editor Lexical WhatsApp Web, gunakan ClipboardEvent('paste') sintetis
         // agar Lexical memproses setiap karakter baris baru persis seperti Ctrl+V.
