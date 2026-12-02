@@ -13,18 +13,43 @@ const autoreply = require('./autoreply');
 const janganKirim = require('./janganKirim');
 const { normalisasiNomor } = require('./nomor');
 
-// Simpan di folder data aplikasi (userData), BUKAN di folder instalasi (__dirname) — supaya
-// sesi WhatsApp yang sudah di-scan tidak ikut hilang/tertimpa saat aplikasi di-update/instal ulang.
-const AUTH_DIR = path.join(app.getPath('userData'), 'sesi-wa-broadcast');
+// Dual Slot WA Broadcast (owner minta 2 Des 2026):
+// - 'dlp' (Admin DLP) memakai folder lama 'sesi-wa-broadcast' agar sesi yang sudah tertaut tidak hilang.
+// - 'hf'  (Admin HF / Hanmar Food) memakai folder terpisah 'sesi-wa-broadcast-hf' sehingga KEDUA nomor
+//         bisa tertaut bersamaan sekaligus tanpa perlu logout-login.
+const SLOTS = {
+    dlp: {
+        key: 'dlp',
+        label: 'Admin DLP',
+        authDir: path.join(app.getPath('userData'), 'sesi-wa-broadcast'),
+        sock: null,
+        status: 'terputus',
+        nomor: null,
+        qrTerakhir: null,
+        koneksiGagalBerturut: 0,
+        sedangMenyambung: false,
+    },
+    hf: {
+        key: 'hf',
+        label: 'Admin HF',
+        authDir: path.join(app.getPath('userData'), 'sesi-wa-broadcast-hf'),
+        sock: null,
+        status: 'terputus',
+        nomor: null,
+        qrTerakhir: null,
+        koneksiGagalBerturut: 0,
+        sedangMenyambung: false,
+    },
+};
 
-let sock = null;
-let statusSaatIni = 'terputus';
-let listeners = { qr: null, status: null, nomor: null, pesanMasuk: null, statusPesan: null, janganKirimBerubah: null };
+function ambilSlot(slotKey = 'dlp') {
+    return SLOTS[slotKey] || SLOTS.dlp;
+}
+
+let listeners = { qr: null, status: null, nomor: null, slotUpdate: null, pesanMasuk: null, statusPesan: null, janganKirimBerubah: null };
 // Tiap pengiriman punya penanda "berhenti" SENDIRI (bukan 1 bendera bersama) supaya pengiriman baru
 // (mis. job invoice otomatis) tidak membatalkan tombol Hentikan yang baru saja ditekan.
 const lariAktif = new Set();
-let koneksiGagalBerturut = 0;
-let sedangMenyambung = false;
 
 // --- Batas pengaman (dikunci di mesin, tidak bisa dilewati lewat layar maupun job dari server) ---
 const JEDA_LANTAI_DETIK = 15;            // jeda antar pesan tidak boleh lebih cepat dari ini
@@ -175,18 +200,38 @@ function amankanOpsi(opsi, jumlahPenerima) {
     };
 }
 
-/** Jadwalkan sambung ulang SEKALI (jangan numpuk kalau dipanggil berkali-kali). */
-function sambungUlang(tungguMs) {
-    if (sedangMenyambung) return;
-    sedangMenyambung = true;
+/** Kirim kabar perubahan status/QR/nomor slot ke UI (serta listener lama utk slot 'dlp'). */
+function kabariSlot(slot) {
+    listeners.slotUpdate?.({
+        slot: slot.key,
+        label: slot.label,
+        status: slot.status,
+        nomor: slot.nomor,
+        qr: slot.status === 'menunggu-scan' ? slot.qrTerakhir : null,
+    });
+    if (slot.key === 'dlp') {
+        listeners.status?.(slot.status);
+        listeners.nomor?.(slot.nomor);
+        if (slot.status === 'menunggu-scan' && slot.qrTerakhir) {
+            listeners.qr?.(slot.qrTerakhir);
+        }
+    }
+}
+
+/** Jadwalkan sambung ulang SEKALI per slot (jangan numpuk kalau dipanggil berkali-kali). */
+function sambungUlang(tungguMs, slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    if (slot.sedangMenyambung) return;
+    slot.sedangMenyambung = true;
     setTimeout(() => {
-        sedangMenyambung = false;
-        mulaiKoneksi().catch(() => sambungUlang(30000));
+        slot.sedangMenyambung = false;
+        mulaiKoneksi(slot.key).catch(() => sambungUlang(30000, slot.key));
     }, tungguMs);
 }
 
-async function mulaiKoneksi() {
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+async function mulaiKoneksi(slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    const { state, saveCreds } = await useMultiFileAuthState(slot.authDir);
     let waVersion;
     try {
         const latest = await fetchLatestBaileysVersion();
@@ -195,7 +240,7 @@ async function mulaiKoneksi() {
         waVersion = undefined;
     }
 
-    sock = makeWASocket({
+    const s = makeWASocket({
         ...(waVersion ? { version: waVersion } : {}),
         auth: state,
         logger: pino({ level: 'silent' }),
@@ -203,63 +248,66 @@ async function mulaiKoneksi() {
         // notifikasi di HP nomor ini ikut mati. Dimatikan.
         markOnlineOnConnect: false,
     });
+    slot.sock = s;
 
-    sock.ev.on('creds.update', saveCreds);
+    s.ev.on('creds.update', saveCreds);
 
-    sock.ev.on('connection.update', async (update) => {
+    s.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
             const dataUrl = await QRCode.toDataURL(qr);
-            statusSaatIni = 'menunggu-scan';
-            listeners.status?.(statusSaatIni);
-            listeners.qr?.(dataUrl);
+            slot.status = 'menunggu-scan';
+            slot.qrTerakhir = dataUrl;
+            kabariSlot(slot);
         }
 
         if (connection === 'open') {
-            koneksiGagalBerturut = 0;
-            statusSaatIni = 'terhubung';
-            listeners.status?.(statusSaatIni);
-            const nomor = sock.user?.id?.split(':')[0]?.split('@')[0];
-            listeners.nomor?.(nomor || null);
+            slot.koneksiGagalBerturut = 0;
+            slot.status = 'terhubung';
+            slot.qrTerakhir = null;
+            const nomor = s.user?.id?.split(':')[0]?.split('@')[0];
+            slot.nomor = nomor || null;
+            kabariSlot(slot);
         }
 
         if (connection === 'close') {
             const alasan = lastDisconnect?.error?.output?.statusCode;
-            statusSaatIni = 'terputus';
-            listeners.status?.(statusSaatIni);
+            slot.status = 'terputus';
+            slot.qrTerakhir = null;
+            kabariSlot(slot);
 
             // Sesi lama ditolak/loggedOut: bersihkan folder sesi lama & otomatis minta QR baru
-            // (sebelumnya berhenti diam-diam sehingga QR tidak pernah muncul lagi).
             if (alasan === DisconnectReason.loggedOut || alasan === 401 || alasan === 405) {
-                try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
-                koneksiGagalBerturut = 0;
-                sambungUlang(1500);
+                try { fs.rmSync(slot.authDir, { recursive: true, force: true }); } catch {}
+                slot.koneksiGagalBerturut = 0;
+                slot.nomor = null;
+                kabariSlot(slot);
+                sambungUlang(1500, slot.key);
                 return;
             }
 
-            // Sesi diambil alih perangkat/aplikasi lain: JANGAN rebutan balik (konek-putus
-            // bergantian seperti itu terbaca sebagai perilaku tidak wajar oleh WhatsApp).
+            // Sesi diambil alih perangkat/aplikasi lain: JANGAN rebutan balik
             if (alasan === DisconnectReason.connectionReplaced) {
-                statusSaatIni = 'sesi-digantikan';
-                listeners.status?.(statusSaatIni);
+                slot.status = 'sesi-digantikan';
+                kabariSlot(slot);
                 return;
             }
 
             // Wajar terjadi sesaat setelah scan QR — sambung ulang langsung.
             if (alasan === DisconnectReason.restartRequired) {
-                koneksiGagalBerturut = 0;
-                sambungUlang(500);
+                slot.koneksiGagalBerturut = 0;
+                sambungUlang(500, slot.key);
                 return;
             }
 
-            koneksiGagalBerturut++;
-            const tunggu = Math.min(60000, 2000 * 2 ** (koneksiGagalBerturut - 1)) + acakBulat(0, 1500);
-            sambungUlang(tunggu);
+            slot.koneksiGagalBerturut++;
+            const tunggu = Math.min(60000, 2000 * 2 ** (slot.koneksiGagalBerturut - 1)) + acakBulat(0, 1500);
+            sambungUlang(tunggu, slot.key);
         }
     });
 
-    sock.ev.on('messages.update', (daftarUpdate) => {
+    s.ev.on('messages.update', (daftarUpdate) => {
         for (const { key, update } of daftarUpdate) {
             if (!key?.fromMe || update?.status === undefined) continue;
             const entri = pesanDipantau.get(key.id);
@@ -268,7 +316,7 @@ async function mulaiKoneksi() {
         }
     });
 
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    s.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
 
         for (const pesan of messages) {
@@ -277,7 +325,7 @@ async function mulaiKoneksi() {
             if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
 
             const teks = pesan.message?.conversation || pesan.message?.extendedTextMessage?.text || '';
-            listeners.pesanMasuk?.({ dari: jid, teks });
+            listeners.pesanMasuk?.({ dari: jid, teks, slot: slot.key });
 
             const jidNomor = pesan.key.remoteJidAlt || jid;
             const nomor = jidNomor.endsWith('@s.whatsapp.net') ? jidNomor.split('@')[0] : null;
@@ -294,19 +342,17 @@ async function mulaiKoneksi() {
             const konfig = autoreply.muat();
             if (!konfig.aktif) continue;
 
-            // 1 kontak maksimal dibalas sekali per 6 jam — cegah berbalas-balasan dengan bot lain
-            // dan pola "membalas semua pesan" yang terbaca spam.
             if (Date.now() - (balasanTerakhir.get(jid) || 0) < COOLDOWN_AUTOREPLY_MS) continue;
 
             const balasan = autoreply.cariBalasan(konfig, teks);
             if (balasan) {
                 balasanTerakhir.set(jid, Date.now());
                 try {
-                    await sock.presenceSubscribe(jid);
-                    await sock.sendPresenceUpdate('composing', jid);
+                    await s.presenceSubscribe(jid);
+                    await s.sendPresenceUpdate('composing', jid);
                     await tunda(acakBulat(1200, 3000));
-                    await sock.sendPresenceUpdate('paused', jid);
-                    await sock.sendMessage(jid, { text: balasan });
+                    await s.sendPresenceUpdate('paused', jid);
+                    await s.sendMessage(jid, { text: balasan });
                 } catch {
                     // gagal auto-reply (jarang) — tidak menghentikan proses lain
                 }
@@ -315,43 +361,62 @@ async function mulaiKoneksi() {
     });
 }
 
-function daftarkanListener({ onQr, onStatus, onNomor, onPesanMasuk, onStatusPesan, onJanganKirimBerubah }) {
+function mulaiSemuaKoneksi() {
+    mulaiKoneksi('dlp').catch(() => sambungUlang(15000, 'dlp'));
+    mulaiKoneksi('hf').catch(() => sambungUlang(15000, 'hf'));
+}
+
+function daftarkanListener({ onQr, onStatus, onNomor, onSlotUpdate, onPesanMasuk, onStatusPesan, onJanganKirimBerubah }) {
     listeners.qr = onQr;
     listeners.status = onStatus;
     listeners.nomor = onNomor;
+    listeners.slotUpdate = onSlotUpdate;
     listeners.pesanMasuk = onPesanMasuk;
     listeners.statusPesan = onStatusPesan;
     listeners.janganKirimBerubah = onJanganKirimBerubah;
 }
 
-function statusKoneksi() {
-    return statusSaatIni;
+function statusKoneksi(slotKey = 'dlp') {
+    return ambilSlot(slotKey).status;
 }
 
-function nomorTerhubung() {
-    return sock?.user?.id?.split(':')[0]?.split('@')[0] || null;
+function nomorTerhubung(slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    return slot.nomor || slot.sock?.user?.id?.split(':')[0]?.split('@')[0] || null;
+}
+
+function semuaSlotStatus() {
+    return Object.values(SLOTS).map((slot) => ({
+        slot: slot.key,
+        label: slot.label,
+        status: slot.status,
+        nomor: nomorTerhubung(slot.key),
+        qr: slot.status === 'menunggu-scan' ? slot.qrTerakhir : null,
+    }));
 }
 
 function minta_berhenti() {
     lariAktif.forEach((lari) => { lari.berhenti = true; });
 }
 
-/** Logout manual dari aplikasi — putuskan nomor WA dari perangkat ini (sesi terhapus),
- * supaya bisa scan QR nomor lain kalau perlu. */
-async function logout() {
-    if (sock) {
+/** Logout manual dari aplikasi — putuskan nomor WA di slot tertentu (sesi terhapus),
+ * supaya bisa scan QR nomor lain atau muat ulang QR. */
+async function logout(slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    if (slot.sock) {
         try {
-            await sock.logout();
+            await slot.sock.logout();
         } catch {
             // kalau logout gagal (mis. sudah terputus duluan), tetap lanjut bersihkan sesi lokal
         }
     }
-    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-    statusSaatIni = 'terputus';
-    listeners.status?.(statusSaatIni);
-    listeners.nomor?.(null);
-    koneksiGagalBerturut = 0;
-    mulaiKoneksi().catch(() => sambungUlang(30000));
+    try { fs.rmSync(slot.authDir, { recursive: true, force: true }); } catch {}
+    slot.status = 'terputus';
+    slot.nomor = null;
+    slot.qrTerakhir = null;
+    slot.koneksiGagalBerturut = 0;
+    kabariSlot(slot);
+    mulaiKoneksi(slot.key).catch(() => sambungUlang(30000, slot.key));
 }
 
 /** Pecahkan variasi pesan {opsi1|opsi2|opsi3} secara acak — supaya isi pesan tidak identik
@@ -371,8 +436,9 @@ function susunPesan(template, nama) {
 
 /** Cek nomor terdaftar di WhatsApp atau tidak, SEBELUM kirim — supaya bisa dibedakan dari
  * gagal kirim biasa (jaringan dll). */
-async function cekTerdaftarWa(nomorDigit) {
-    const hasil = await sock.onWhatsApp(nomorDigit);
+async function cekTerdaftarWa(nomorDigit, slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    const hasil = await slot.sock.onWhatsApp(nomorDigit);
     return hasil?.[0]?.exists === true ? hasil[0].jid : null;
 }
 
@@ -402,9 +468,10 @@ async function tungguJamOperasional(jamOperasional, onLog, lari) {
 
 /** Kalau koneksi WhatsApp putus di tengah kampanye, TUNGGU sampai tersambung lagi (maksimal 30
  * menit) — jangan menandai sisa penerima "gagal". */
-async function tungguTerhubung(lari, onLog) {
+async function tungguTerhubung(lari, onLog, slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
     const mulai = Date.now();
-    while (statusSaatIni !== 'terhubung') {
+    while (slot.status !== 'terhubung') {
         if (lari.berhenti) return false;
         if (Date.now() - mulai > 30 * 60 * 1000) return false;
         onLog({ status: 'menunggu_koneksi' });
@@ -435,27 +502,35 @@ const KECEPATAN_MENGETIK = {
 
 /** Meniru orang mengetik di WA: "membuka" chat sebentar, lalu "mengetik" selama waktu yang
  * sebanding panjang pesan, dengan 0-2 kali berhenti sejenak di tengah (seperti orang mikir). */
-async function jalankanSimulasiMengetik(jid, panjangTeks, kecepatan) {
+async function jalankanSimulasiMengetik(jid, panjangTeks, kecepatan, slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
     const [cpsMin, cpsMaks] = KECEPATAN_MENGETIK[kecepatan] || KECEPATAN_MENGETIK.sedang;
     const cps = cpsMin + Math.random() * (cpsMaks - cpsMin);
     const totalMs = Math.min(40000, Math.max(1500, Math.round((panjangTeks / cps) * 1000)));
     const jumlahBerhenti = totalMs > 6000 ? acakBulat(0, 2) : 0;
     const potongan = jumlahBerhenti + 1;
 
-    await sock.presenceSubscribe(jid);
+    await slot.sock.presenceSubscribe(jid);
     await tunda(acakBulat(800, 2500));
     for (let k = 0; k < potongan; k++) {
-        await sock.sendPresenceUpdate('composing', jid);
+        await slot.sock.sendPresenceUpdate('composing', jid);
         await tunda(Math.round(totalMs / potongan));
-        await sock.sendPresenceUpdate('paused', jid);
+        await slot.sock.sendPresenceUpdate('paused', jid);
         if (k < potongan - 1) await tunda(acakBulat(1000, 3000));
     }
 }
 
-async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran, onLog, jamOperasional) {
-    if (statusSaatIni !== 'terhubung') {
-        throw new Error('WhatsApp belum terhubung. Scan QR dulu.');
+async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran, onLog, jamOperasional, slotKey = 'dlp') {
+    const slot = ambilSlot(slotKey);
+    if (slot.status !== 'terhubung') {
+        throw new Error(`WhatsApp ${slot.label} belum terhubung. Scan QR ${slot.label} dulu.`);
     }
+
+    // Jika templatePesan berupa array (Mode Acak Otomatis Beda Template Tiap Pelanggan),
+    // acak urutannya lalu gilir 1 per 1 agar tiap pelanggan mendapat kalimat yang 100% berbeda!
+    const poolTemplate = Array.isArray(templatePesan) && templatePesan.length > 0
+        ? [...templatePesan].sort(() => Math.random() - 0.5)
+        : null;
 
     const opsi = amankanOpsi(opsiJeda, daftarPenerima.length);
     const { jedaMinDetik, jedaMaksDetik, jedaBatchSetelah, jedaBatchMinMenit, jedaBatchMaksMenit, batasHarian, simulasiMengetik } = opsi;
@@ -514,7 +589,7 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
             await tungguJamOperasional(jamOperasional, onLog, lari);
             if (lari.berhenti) { onLog({ status: 'dihentikan' }); berakhirDini = true; break; }
 
-            if (!(await tungguTerhubung(lari, onLog))) {
+            if (!(await tungguTerhubung(lari, onLog, slot.key))) {
                 onLog({ status: 'dihentikan', alasan: lari.berhenti ? '' : 'Koneksi WhatsApp terputus terlalu lama, pengiriman dihentikan.' });
                 berakhirDini = true;
                 break;
@@ -530,7 +605,7 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
 
             let tahap = 'cek';
             try {
-                const jid = await cekTerdaftarWa(nomorDigit);
+                const jid = await cekTerdaftarWa(nomorDigit, slot.key);
                 if (!jid) {
                     onLog({ ...info, status: 'tidak_terdaftar' });
                     jedaMenunggu = 'singkat';
@@ -538,19 +613,20 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
                 }
 
                 tahap = 'kirim';
-                const pesan = susunPesan(templatePesan, p.nama);
+                const templateAktif = poolTemplate ? poolTemplate[i % poolTemplate.length] : templatePesan;
+                const pesan = susunPesan(templateAktif, p.nama);
                 const isi = lampiran ? buatIsiLampiran(lampiran, pesan) : { text: pesan };
 
                 // Antrean global: simulasi mengetik + kirim berlangsung satu pengiriman pada satu waktu.
                 const hasilKirim = await denganGiliranKirim(async () => {
                     if (simulasiMengetik.aktif) {
                         try {
-                            await jalankanSimulasiMengetik(jid, pesan.length, simulasiMengetik.kecepatan);
+                            await jalankanSimulasiMengetik(jid, pesan.length, simulasiMengetik.kecepatan, slot.key);
                         } catch {
                             // gagal kirim status "mengetik" (jarang), lanjut kirim pesan seperti biasa
                         }
                     }
-                    return sock.sendMessage(jid, isi);
+                    return slot.sock.sendMessage(jid, isi);
                 });
 
                 const idPesan = hasilKirim?.key?.id;
@@ -566,7 +642,7 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
             } catch (err) {
                 // Putus di tahap CEK (belum ada pesan yang dikirim) -> ulangi penerima yang sama setelah
                 // tersambung. Putus di tahap KIRIM tidak diulang (bisa terlanjur terkirim -> dobel).
-                if (tahap === 'cek' && statusSaatIni !== 'terhubung' && (percobaanKoneksi[i] = (percobaanKoneksi[i] || 0) + 1) <= 3) {
+                if (tahap === 'cek' && slot.status !== 'terhubung' && (percobaanKoneksi[i] = (percobaanKoneksi[i] || 0) + 1) <= 3) {
                     sudahDiproses.delete(nomorDigit);
                     i--;
                     continue;
@@ -583,6 +659,7 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
 }
 
 module.exports = {
-    mulaiKoneksi, daftarkanListener, statusKoneksi, nomorTerhubung, kirimBroadcast, minta_berhenti, logout,
+    mulaiKoneksi, mulaiSemuaKoneksi, daftarkanListener, statusKoneksi, nomorTerhubung, semuaSlotStatus,
+    kirimBroadcast, minta_berhenti, logout,
     jumlahTerkirimHariIni, BATAS_HARIAN_BAWAAN, BATAS_HARIAN_MAKS, JEDA_LANTAI_DETIK,
 };

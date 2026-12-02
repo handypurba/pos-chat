@@ -649,13 +649,33 @@
     </details>
 
     <section class="bc-langkah">
-        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan nomor WhatsApp</h2><p id="petunjuk-status">Scan QR di bawah memakai WhatsApp di HP nomor Broadcast.</p></div></div>
+        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan 2 nomor WhatsApp (Admin DLP &amp; Admin HF)</h2><p id="petunjuk-status">Kedua nomor bisa ditautkan bersamaan sekaligus — tidak perlu logout-login lagi.</p></div></div>
         <div class="bc-isi">
-            <div id="nomor-terhubung"></div>
-            <img id="qr-img" style="display:none;">
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-                <button class="aksi sekunder kecil" id="btn-muat-ulang-qr">🔄 Muat Ulang QR</button>
-                <button class="aksi bahaya kecil" id="btn-logout-wa" style="display:none;">Logout nomor ini</button>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+                <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <b style="color:#1e40af;font-size:13px;">📦 Slot 1 — Admin DLP (Lakban)</b>
+                        <span id="slot-status-dlp" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#e5e7eb;color:#374151;">Menunggu...</span>
+                    </div>
+                    <div id="nomor-terhubung" style="font-size:12px;color:#1e3a8a;margin-bottom:6px;"></div>
+                    <img id="qr-img" style="display:none;max-width:190px;border-radius:8px;border:1px solid #cbd5e1;margin:6px 0;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                        <button class="aksi sekunder kecil" id="btn-muat-ulang-qr">🔄 Muat Ulang QR</button>
+                        <button class="aksi bahaya kecil" id="btn-logout-wa" style="display:none;">Logout DLP</button>
+                    </div>
+                </div>
+                <div style="border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <b style="color:#166534;font-size:13px;">❄️ Slot 2 — Admin HF (Hanmar Food)</b>
+                        <span id="slot-status-hf" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#e5e7eb;color:#374151;">Menunggu...</span>
+                    </div>
+                    <div id="nomor-terhubung-hf" style="font-size:12px;color:#14532d;margin-bottom:6px;"></div>
+                    <img id="qr-img-hf" style="display:none;max-width:190px;border-radius:8px;border:1px solid #cbd5e1;margin:6px 0;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                        <button class="aksi sekunder kecil" id="btn-muat-ulang-qr-hf">🔄 Muat Ulang QR</button>
+                        <button class="aksi bahaya kecil" id="btn-logout-wa-hf" style="display:none;">Logout HF</button>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -710,6 +730,16 @@
                 <button class="aksi kecil" id="btn-acak-template-dlp" style="background:#2563eb;" title="Pilih 1 dari 12 template sopan Lakban & Packing secara acak">🎲 Acak Lakban/DLP</button>
                 <span id="hapus-template-tersimpan" style="display:none;color:#991b1b;cursor:pointer;font-size:12px;">Hapus template ini</span>
             </div>
+            <div class="baris-form" style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:8px 10px;align-items:center;">
+                <label style="font-size:12px;font-weight:600;color:#3730a3;display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" id="mode-acak-per-penerima">
+                    🛡️ Mode Anti-Banned Maksimal: Acak otomatis BEDA template untuk setiap penerima
+                </label>
+                <select id="kategori-acak-per-penerima" style="font-size:12px;padding:3px 8px;">
+                    <option value="hanmar_food">12 Template Frozen Food (HF)</option>
+                    <option value="dlp">12 Template Lakban &amp; Packing (DLP)</option>
+                </select>
+            </div>
             <div class="bc-dua-kolom">
                 <div>
                     <textarea id="template-pesan" placeholder="Halo {nama}, {selamat siang|met siang} kak..."></textarea>
@@ -730,8 +760,13 @@
     </section>
 
     <section class="bc-langkah">
-        <div class="bc-judul"><span class="bc-no">5</span><div><h2>Pengamanan anti-banned</h2><p>Atur seberapa pelan dan acak pesan dikirim. Pengaturan bawaan sudah aman untuk kebanyakan kasus.</p></div></div>
+        <div class="bc-judul"><span class="bc-no">5</span><div><h2>Pengamanan anti-banned</h2><p>Atur seberapa pelan dan acak pesan dikirim. Gunakan Mode Sebar Pagi agar pengiriman santai menyebar sampai jam 12:00 siang.</p></div></div>
         <div class="bc-isi">
+            <div class="baris-form" style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;align-items:center;margin-bottom:8px;">
+                <span style="font-size:12px;font-weight:600;color:#92400e;">⏰ Preset Sebar Santai (Sangat Aman):</span>
+                <button class="aksi kecil" id="btn-sebar-pagi" style="background:#d97706;">🛡️ Sebar Pagi (08:00 – 12:00 WIB)</button>
+                <span id="info-sebar-pagi" style="font-size:11.5px;color:#92400e;">Otomatis atur jeda panjang antar pesan sesuai jumlah penerima agar selesai sebelum jam 12:00.</span>
+            </div>
             <div class="bc-grid-aman">
                 <div class="bc-opsi">
                     <b>Jeda antar pesan</b>
@@ -779,6 +814,13 @@
     <section class="bc-langkah bc-kirim">
         <div class="bc-judul"><span class="bc-no">6</span><div><h2>Kirim</h2><p>Periksa ringkasan di bawah, lalu mulai. Biarkan aplikasi tetap terbuka sampai selesai.</p></div></div>
         <div class="bc-isi">
+            <div class="baris-form" style="margin-bottom:8px;align-items:center;">
+                <label style="font-size:13px;font-weight:600;color:#1f2937;">Kirim menggunakan nomor:</label>
+                <select id="pilih-slot-kirim" style="font-size:13px;font-weight:600;padding:6px 10px;border-radius:8px;">
+                    <option value="dlp">📦 Admin DLP (Slot 1)</option>
+                    <option value="hf">❄️ Admin HF / Hanmar Food (Slot 2)</option>
+                </select>
+            </div>
             <div class="bc-ringkas" id="bc-ringkas">Pilih penerima dan tulis pesan dulu.</div>
             <div class="baris-form">
                 <button class="aksi" id="btn-kirim">Mulai Kirim</button>
@@ -2050,9 +2092,19 @@
         document.querySelectorAll('.chk-pelanggan').forEach(chk => { chk.checked = true; });
         document.getElementById('pilih-semua').checked = true;
         document.getElementById('btn-rencana-reset').style.display = 'inline-block';
+        // Otomatis cocokkan pengirim (Admin HF vs Admin DLP) + aktifkan Mode Acak Beda Template Tiap Penerima!
+        const selectSlot = document.getElementById('pilih-slot-kirim');
+        if (selectSlot) selectSlot.value = jenis === 'hanmar_food' ? 'hf' : 'dlp';
+        const chkAcak = document.getElementById('mode-acak-per-penerima');
+        const selKat = document.getElementById('kategori-acak-per-penerima');
+        if (chkAcak && selKat) {
+            chkAcak.checked = true;
+            selKat.value = jenis;
+            pilihTemplateAcak(jenis);
+        }
         // Picu event change supaya ringkasan penerima & tombol Mulai Kirim ikut ter-update
         document.getElementById('daftar-pelanggan').dispatchEvent(new Event('change', { bubbles: true }));
-        toast(`${cocok.length} pelanggan dari Rencana WA Hari Ini (${label}) otomatis dipilih.`, 'sukses');
+        toast(`${cocok.length} pelanggan dari Rencana WA Hari Ini (${label}) otomatis dipilih (pengirim: ${jenis === 'hanmar_food' ? 'Admin HF' : 'Admin DLP'}).`, 'sukses');
     }
 
     document.getElementById('btn-muat-ulang-qr')?.addEventListener('click', async () => {
@@ -2060,11 +2112,95 @@
         btn.disabled = true;
         btn.textContent = 'Memuat QR...';
         try {
-            await window.chatHub.logoutBroadcast();
-            toast('Meminta QR WhatsApp baru...', 'info');
+            await window.chatHub.logoutBroadcast('dlp');
+            toast('Meminta QR WhatsApp Admin DLP baru...', 'info');
         } finally {
             setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 Muat Ulang QR'; }, 4000);
         }
+    });
+
+    document.getElementById('btn-muat-ulang-qr-hf')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btn-muat-ulang-qr-hf');
+        btn.disabled = true;
+        btn.textContent = 'Memuat QR...';
+        try {
+            await window.chatHub.logoutBroadcast('hf');
+            toast('Meminta QR WhatsApp Admin HF baru...', 'info');
+        } finally {
+            setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 Muat Ulang QR'; }, 4000);
+        }
+    });
+
+    document.getElementById('btn-logout-wa-hf')?.addEventListener('click', async () => {
+        if (!confirm('Logout nomor Admin HF?')) return;
+        await window.chatHub.logoutBroadcast('hf');
+    });
+
+    function perbaruiTampilanSlot(info) {
+        if (!info || !info.slot) return;
+        const isHf = info.slot === 'hf';
+        const badgeEl = document.getElementById(isHf ? 'slot-status-hf' : 'slot-status-dlp');
+        const nomorEl = document.getElementById(isHf ? 'nomor-terhubung-hf' : 'nomor-terhubung');
+        const qrEl = document.getElementById(isHf ? 'qr-img-hf' : 'qr-img');
+        const logoutEl = document.getElementById(isHf ? 'btn-logout-wa-hf' : 'btn-logout-wa');
+
+        if (badgeEl) {
+            const labelStatus = {
+                terhubung: 'Terhubung ✓',
+                'menunggu-scan': 'Siap Scan QR',
+                terputus: 'Belum Terhubung',
+                'sesi-digantikan': 'Sesi Digantikan',
+            }[info.status] || info.status;
+            badgeEl.textContent = labelStatus;
+            badgeEl.style.background = info.status === 'terhubung' ? '#dcfce7' : (info.status === 'menunggu-scan' ? '#fef3c7' : '#e5e7eb');
+            badgeEl.style.color = info.status === 'terhubung' ? '#166534' : (info.status === 'menunggu-scan' ? '#92400e' : '#374151');
+        }
+        if (nomorEl) {
+            nomorEl.textContent = info.nomor ? ('Nomor aktif: +' + info.nomor) : (info.status === 'menunggu-scan' ? 'Scan QR di bawah dengan HP ' + info.label : 'Menunggu koneksi...');
+        }
+        if (qrEl) {
+            if (info.qr && info.status === 'menunggu-scan') {
+                qrEl.src = info.qr;
+                qrEl.style.display = 'block';
+            } else if (info.status === 'terhubung') {
+                qrEl.style.display = 'none';
+            }
+        }
+        if (logoutEl) {
+            logoutEl.style.display = info.status === 'terhubung' ? 'inline-block' : 'none';
+        }
+    }
+
+    if (window.chatHub?.onBroadcastSlotUpdate) {
+        window.chatHub.onBroadcastSlotUpdate(perbaruiTampilanSlot);
+    }
+
+    // Preset Mode Sebar Pagi (08:00 - 12:00 WIB): hitung jeda panjang otomatis berdasarkan jumlah penerima
+    document.getElementById('btn-sebar-pagi')?.addEventListener('click', () => {
+        const jumlah = Math.max(1, document.querySelectorAll('.chk-pelanggan:checked').length || 10);
+        // Hitung sisa menit menuju jam 12:00 (kalau sudah lewat jam 12:00, pakai rentang penuh 08:00-12:00 = 220 menit)
+        const now = new Date();
+        const menitSekarang = now.getHours() * 60 + now.getMinutes();
+        const sisaMenit = (menitSekarang >= 8 * 60 && menitSekarang < 11 * 60 + 45)
+            ? (12 * 60 - 10 - menitSekarang)
+            : 220;
+        const jedaRataDetik = Math.max(60, Math.min(1800, Math.floor((sisaMenit * 60) / Math.max(1, jumlah))));
+        const jedaMin = Math.max(45, Math.floor(jedaRataDetik * 0.7));
+        const jedaMaks = Math.max(jedaMin + 30, Math.floor(jedaRataDetik * 1.2));
+
+        document.getElementById('jeda-min').value = jedaMin;
+        document.getElementById('jeda-maks').value = jedaMaks;
+        document.getElementById('jeda-batch-setelah').value = 15;
+        document.getElementById('jam-operasional-aktif').checked = true;
+        document.getElementById('jam-operasional-mulai').value = '08:00';
+        document.getElementById('jam-operasional-selesai').value = '12:00';
+        document.getElementById('jeda-min').dispatchEvent(new Event('change', { bubbles: true }));
+
+        const info = document.getElementById('info-sebar-pagi');
+        if (info) {
+            info.textContent = `Aktif: jeda acak ${Math.round(jedaMin / 60 * 10) / 10}–${Math.round(jedaMaks / 60 * 10) / 10} menit/pesan (jam 08:00–12:00) untuk ${jumlah} penerima.`;
+        }
+        toast(`Mode Sebar Pagi aktif! Jeda diatur ${jedaMin}–${jedaMaks} detik (08:00–12:00 WIB).`, 'sukses');
     });
 
     document.getElementById('btn-rencana-hf')?.addEventListener('click', () => pilihDariRencanaWa('hanmar_food'));
@@ -2453,8 +2589,16 @@
             selesai: document.getElementById('jam-operasional-selesai').value || '20:00',
         };
 
+        const modeAcak = document.getElementById('mode-acak-per-penerima')?.checked;
+        const kategoriAcak = document.getElementById('kategori-acak-per-penerima')?.value || 'hanmar_food';
+        const slotDipilih = document.getElementById('pilih-slot-kirim')?.value || 'dlp';
+        const poolAcak = modeAcak
+            ? daftarTemplate.filter(t => t.kategori === kategoriAcak).map(t => t.isi)
+            : [];
+        const templateKirim = poolAcak.length > 0 ? poolAcak : template;
+
         try {
-            await window.chatHub.kirimBroadcast({ penerima, template, jeda, lampiran: lampiranTerpilih, jamOperasional });
+            await window.chatHub.kirimBroadcast({ penerima, template: templateKirim, jeda, lampiran: lampiranTerpilih, jamOperasional, slot: slotDipilih });
             toast('Pengiriman selesai.', 'sukses');
         } catch (err) {
             toast('Gagal: ' + err.message, 'gagal');

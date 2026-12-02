@@ -685,6 +685,7 @@ function tampilkanWorkspace(id) {
                 onQr: (dataUrl) => mainWindow.webContents.send('broadcast-qr', dataUrl),
                 onStatus: (status) => mainWindow.webContents.send('broadcast-status', status),
                 onNomor: (nomor) => mainWindow.webContents.send('broadcast-nomor', nomor),
+                onSlotUpdate: (info) => mainWindow.webContents.send('broadcast-slot-update', info),
                 onJanganKirimBerubah: (info) => mainWindow.webContents.send('jangan-kirim-berubah', info),
                 onStatusPesan: (pembaruan) => {
                     mainWindow.webContents.send('broadcast-log', pembaruan);
@@ -692,10 +693,11 @@ function tampilkanWorkspace(id) {
                 },
                 onPesanMasuk: (pesan) => mainWindow.webContents.send('broadcast-pesan-masuk', pesan),
             });
-            broadcast.mulaiKoneksi();
+            broadcast.mulaiSemuaKoneksi();
         } else {
-            mainWindow.webContents.send('broadcast-status', broadcast.statusKoneksi());
-            mainWindow.webContents.send('broadcast-nomor', broadcast.nomorTerhubung());
+            mainWindow.webContents.send('broadcast-status', broadcast.statusKoneksi('dlp'));
+            mainWindow.webContents.send('broadcast-nomor', broadcast.nomorTerhubung('dlp'));
+            broadcast.semuaSlotStatus().forEach((info) => mainWindow.webContents.send('broadcast-slot-update', info));
         }
     } else {
         const view = views[id];
@@ -1185,21 +1187,23 @@ function terapkanPembaruanStatus({ idPesan, status }) {
     if (!ketemu) riwayat.perbaruiStatusPesan({ idPesan, status });
 }
 
-ipcMain.handle('kirim-broadcast', async (event, { penerima, template, jeda, lampiran, jamOperasional }) => {
+ipcMain.handle('kirim-broadcast', async (event, { penerima, template: tpl, jeda, lampiran, jamOperasional, slot }) => {
     const hasilLengkap = [];
     hasilKampanyeAktif.add(hasilLengkap);
+    const slotKey = slot === 'hf' ? 'hf' : 'dlp';
     try {
-        await broadcast.kirimBroadcast(penerima, template, jeda, lampiran, (log) => {
+        await broadcast.kirimBroadcast(penerima, tpl, jeda, lampiran, (log) => {
             mainWindow.webContents.send('broadcast-log', log);
             if (log.id && ['terkirim', 'tidak_terdaftar', 'gagal'].includes(log.status)) {
                 hasilLengkap.push(log);
             }
-        }, jamOperasional);
+        }, jamOperasional, slotKey);
     } finally {
         hasilKampanyeAktif.delete(hasilLengkap);
     }
     if (hasilLengkap.length > 0) {
-        riwayat.simpanKampanye({ template, hasil: hasilLengkap });
+        const ringkasTpl = Array.isArray(tpl) ? `[Acak ${tpl.length} template] ` + (tpl[0] || '') : tpl;
+        riwayat.simpanKampanye({ template: `[${slotKey.toUpperCase()}] ` + ringkasTpl, hasil: hasilLengkap });
     }
 });
 
@@ -1287,9 +1291,11 @@ ipcMain.on('broadcast-berhenti', () => {
     broadcast.minta_berhenti();
 });
 
-ipcMain.handle('broadcast-logout', async () => {
-    await broadcast.logout();
+ipcMain.handle('broadcast-logout', async (event, slotKey = 'dlp') => {
+    await broadcast.logout(slotKey || 'dlp');
 });
+
+ipcMain.handle('broadcast-slots', () => broadcast.semuaSlotStatus());
 
 // --- Balasan cepat (copy-paste manual, bukan dikirim otomatis) ---
 ipcMain.handle('balasan-cepat-daftar', () => alatBantu.muatBalasanCepat());
