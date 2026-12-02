@@ -653,7 +653,10 @@
         <div class="bc-isi">
             <div id="nomor-terhubung"></div>
             <img id="qr-img" style="display:none;">
-            <button class="aksi bahaya kecil" id="btn-logout-wa" style="display:none;">Logout nomor ini</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                <button class="aksi sekunder kecil" id="btn-muat-ulang-qr">🔄 Muat Ulang QR</button>
+                <button class="aksi bahaya kecil" id="btn-logout-wa" style="display:none;">Logout nomor ini</button>
+            </div>
         </div>
     </section>
 
@@ -2049,6 +2052,18 @@
         document.getElementById('daftar-pelanggan').dispatchEvent(new Event('change', { bubbles: true }));
         toast(`${cocok.length} pelanggan dari Rencana WA Hari Ini (${label}) otomatis dipilih.`, 'sukses');
     }
+
+    document.getElementById('btn-muat-ulang-qr')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btn-muat-ulang-qr');
+        btn.disabled = true;
+        btn.textContent = 'Memuat QR...';
+        try {
+            await window.chatHub.logoutBroadcast();
+            toast('Meminta QR WhatsApp baru...', 'info');
+        } finally {
+            setTimeout(() => { btn.disabled = false; btn.textContent = '🔄 Muat Ulang QR'; }, 4000);
+        }
+    });
 
     document.getElementById('btn-rencana-hf')?.addEventListener('click', () => pilihDariRencanaWa('hanmar_food'));
     document.getElementById('btn-rencana-dlp')?.addEventListener('click', () => pilihDariRencanaWa('dlp'));

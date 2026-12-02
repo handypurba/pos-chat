@@ -7,6 +7,7 @@ const {
     default: makeWASocket,
     useMultiFileAuthState,
     DisconnectReason,
+    fetchLatestBaileysVersion,
 } = require('@whiskeysockets/baileys');
 const autoreply = require('./autoreply');
 const janganKirim = require('./janganKirim');
@@ -186,8 +187,16 @@ function sambungUlang(tungguMs) {
 
 async function mulaiKoneksi() {
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    let waVersion;
+    try {
+        const latest = await fetchLatestBaileysVersion();
+        waVersion = latest?.version;
+    } catch {
+        waVersion = undefined;
+    }
 
     sock = makeWASocket({
+        ...(waVersion ? { version: waVersion } : {}),
         auth: state,
         logger: pino({ level: 'silent' }),
         // Bawaan library menandai nomor "online" tiap tersambung — pola aktivitas tidak wajar dan
@@ -220,7 +229,14 @@ async function mulaiKoneksi() {
             statusSaatIni = 'terputus';
             listeners.status?.(statusSaatIni);
 
-            if (alasan === DisconnectReason.loggedOut) return;
+            // Sesi lama ditolak/loggedOut: bersihkan folder sesi lama & otomatis minta QR baru
+            // (sebelumnya berhenti diam-diam sehingga QR tidak pernah muncul lagi).
+            if (alasan === DisconnectReason.loggedOut || alasan === 401 || alasan === 405) {
+                try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
+                koneksiGagalBerturut = 0;
+                sambungUlang(1500);
+                return;
+            }
 
             // Sesi diambil alih perangkat/aplikasi lain: JANGAN rebutan balik (konek-putus
             // bergantian seperti itu terbaca sebagai perilaku tidak wajar oleh WhatsApp).
