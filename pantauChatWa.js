@@ -720,28 +720,21 @@ async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMeng
         break;
     }
 
-    // 2. Buka room chat target via tautan internal api.whatsapp.com/send (tanpa reload halaman WA Web)
-    const dibuka = await wc.executeJavaScript(`
-        (function () {
-            var a = document.createElement('a');
-            a.href = 'https://api.whatsapp.com/send?phone=' + ${JSON.stringify(String(nomorDigit))};
-            a.rel = 'noopener noreferrer';
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function () { a.remove(); }, 300);
-            return true;
-        })()
-    `).catch(() => false);
-
-    if (!dibuka) {
-        return { ok: false, pesanError: 'Gagal membuka chat tujuan di WhatsApp Web.' };
+    // 2. Buka room chat target secara LANGSUNG & PASTI ke nomor tujuan lewat URL resmi
+    //    https://web.whatsapp.com/send?phone=628xxx (JANGAN pakai klik <a> yang bisa diabaikan WA Web
+    //    dan berisiko mengirim ke chat yang kebetulan sedang terbuka sebelumnya!).
+    const urlTarget = `https://web.whatsapp.com/send?phone=${encodeURIComponent(String(nomorDigit))}`;
+    try {
+        await wc.loadURL(urlTarget);
+    } catch {
+        // loadURL kadang melempar ERR_ABORTED saat WA Web redirect internal — lanjut tunggu DOM
     }
 
-    // Tunggu transisi room chat / cek apakah muncul popup "nomor tidak valid"
-    await tunda(1800);
+    // Tunggu WA Web selesai memuat halaman & membuka chat nomor tujuan (atau muncul popup nomor tidak valid).
+    // Pastikan URL saat ini memang hasil navigasi ke web.whatsapp.com dan kotak ketik baru muncul.
+    await tunda(3500);
     let roomSiap = false;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 50; i++) {
         const cek = await wc.executeJavaScript(`
             (function () {
                 var popup = document.querySelector('[data-animate-modal-popup="true"]');
@@ -752,9 +745,14 @@ async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMeng
                         if (btnOk) btnOk.click();
                         return 'tidak_terdaftar';
                     }
+                    // Masih proses "Memulai chat..." / "Starting chat..."
+                    if (txt.includes('memulai chat') || txt.includes('starting chat')) {
+                        return 'tunggu';
+                    }
                 }
                 var kotak = document.querySelector('[data-testid="conversation-compose-box-input"]');
-                return kotak ? 'siap' : 'tunggu';
+                var header = document.querySelector('#main header');
+                return (kotak && header) ? 'siap' : 'tunggu';
             })()
         `).catch(() => 'tunggu');
 
@@ -765,11 +763,11 @@ async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMeng
             roomSiap = true;
             break;
         }
-        await tunda(500);
+        await tunda(600);
     }
 
     if (!roomSiap) {
-        return { ok: false, pesanError: 'Kotak ketik WhatsApp Web tidak muncul untuk nomor ini.' };
+        return { ok: false, pesanError: 'Chat tujuan gagal terbuka di WhatsApp Web (timeout).' };
     }
 
     // 3. Simulasi jeda mengetik manusiawi (sebanding panjang teks, maks 15 dtk di WA Web)
