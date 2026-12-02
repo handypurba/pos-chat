@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('chatHub', {
     onBroadcastNomor: (callback) => ipcRenderer.on('broadcast-nomor', (_e, nomor) => callback(nomor)),
     onBroadcastLog: (callback) => ipcRenderer.on('broadcast-log', (_e, log) => callback(log)),
     ambilPelanggan: () => ipcRenderer.invoke('ambil-pelanggan'),
+    ambilRencanaWa: () => ipcRenderer.invoke('ambil-rencana-wa'),
     kirimBroadcast: (payload) => ipcRenderer.invoke('kirim-broadcast', payload),
     hentikanBroadcast: () => ipcRenderer.send('broadcast-berhenti'),
     logoutBroadcast: () => ipcRenderer.invoke('broadcast-logout'),

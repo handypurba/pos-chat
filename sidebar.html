@@ -675,8 +675,14 @@
     </section>
 
     <section class="bc-langkah">
-        <div class="bc-judul"><span class="bc-no">3</span><div><h2>Pilih penerima</h2><p>Centang pelanggan yang mau dikirimi pesan. Gunakan pencarian dan filter grup.</p></div></div>
+        <div class="bc-judul"><span class="bc-no">3</span><div><h2>Pilih penerima</h2><p>Centang pelanggan yang mau dikirimi pesan, atau langsung ambil dari Rencana WA Hari Ini di Monitoring WA POS.</p></div></div>
         <div class="bc-isi">
+            <div class="baris-form" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 10px;align-items:center;">
+                <span style="font-size:12px;font-weight:600;color:#166534;">🎯 Ambil dari Rencana WA Hari Ini:</span>
+                <button class="aksi kecil" id="btn-rencana-hf" style="background:#059669;">Hanmar Food (<span id="jml-rencana-hf">0</span>)</button>
+                <button class="aksi kecil" id="btn-rencana-dlp" style="background:#2563eb;">DLP (<span id="jml-rencana-dlp">0</span>)</button>
+                <button class="aksi sekunder kecil" id="btn-rencana-reset" style="display:none;">Tampilkan Semua</button>
+            </div>
             <div class="baris-form">
                 <input type="text" id="cari-pelanggan" placeholder="Cari nama...">
                 <select id="filter-grup"><option value="">Semua grup</option></select>
@@ -1986,12 +1992,16 @@
         img.style.display = 'block';
     });
 
+    let rencanaWaHariIni = { dlp: [], hanmar_food: [] };
+    let filterRencanaAktif = null; // null | 'hanmar_food' | 'dlp'
+
     async function muatSemuaKontak() {
         const el = document.getElementById('daftar-pelanggan');
         el.innerHTML = '<div style="padding:10px;color:#6b7280;">Memuat...</div>';
         try {
-            const [db, manual, grupPelanggan] = await Promise.all([
+            const [db, manual, grupPelanggan, rencana] = await Promise.all([
                 window.chatHub.ambilPelanggan(), window.chatHub.daftarKontak(), window.chatHub.daftarGrupPelanggan(),
+                window.chatHub.ambilRencanaWa ? window.chatHub.ambilRencanaWa().catch(() => ({ dlp: [], hanmar_food: [] })) : Promise.resolve({ dlp: [], hanmar_food: [] }),
             ]);
             pelangganDb = db.map(p => ({
                 ...p, id: 'db-' + p.id,
@@ -1999,6 +2009,11 @@
                 sumber: 'db',
             }));
             kontakManual = manual;
+            rencanaWaHariIni = rencana || { dlp: [], hanmar_food: [] };
+            const elHf = document.getElementById('jml-rencana-hf');
+            const elDlp = document.getElementById('jml-rencana-dlp');
+            if (elHf) elHf.textContent = (rencanaWaHariIni.hanmar_food || []).length;
+            if (elDlp) elDlp.textContent = (rencanaWaHariIni.dlp || []).length;
             perbaruiFilterGrup();
             renderPelanggan(gabunganKontak());
             perbaruiKartuStatistik();
@@ -2006,6 +2021,43 @@
             el.innerHTML = '<div style="padding:10px;color:#991b1b;">Gagal memuat: ' + err.message + '</div>';
         }
     }
+
+    function pilihDariRencanaWa(jenis) {
+        const daftarTarget = (rencanaWaHariIni && rencanaWaHariIni[jenis]) ? rencanaWaHariIni[jenis] : [];
+        const label = jenis === 'hanmar_food' ? 'Hanmar Food' : 'DLP';
+        if (daftarTarget.length === 0) {
+            toast(`Rencana WA Hari Ini (${label}) kosong — semua target hari ini sudah tercapai atau toko libur.`, 'info');
+            return;
+        }
+        filterRencanaAktif = jenis;
+        const idSet = new Set(daftarTarget.map(x => 'db-' + x.id));
+        const cocok = pelangganDb.filter(p => idSet.has(p.id));
+        // Kalau ada kontak di rencana yang belum di pelangganDb, tetap tampilkan langsung dari data rencana
+        const adaIds = new Set(cocok.map(p => p.id));
+        daftarTarget.forEach(x => {
+            if (!adaIds.has('db-' + x.id)) {
+                cocok.push({ id: 'db-' + x.id, nama: x.nama, telepon: x.telepon, grup: label, sumber: 'db' });
+            }
+        });
+        document.getElementById('cari-pelanggan').value = '';
+        document.getElementById('filter-grup').value = '';
+        renderPelanggan(cocok);
+        document.querySelectorAll('.chk-pelanggan').forEach(chk => { chk.checked = true; });
+        document.getElementById('pilih-semua').checked = true;
+        document.getElementById('btn-rencana-reset').style.display = 'inline-block';
+        // Picu event change supaya ringkasan penerima & tombol Mulai Kirim ikut ter-update
+        document.getElementById('daftar-pelanggan').dispatchEvent(new Event('change', { bubbles: true }));
+        toast(`${cocok.length} pelanggan dari Rencana WA Hari Ini (${label}) otomatis dipilih.`, 'sukses');
+    }
+
+    document.getElementById('btn-rencana-hf')?.addEventListener('click', () => pilihDariRencanaWa('hanmar_food'));
+    document.getElementById('btn-rencana-dlp')?.addEventListener('click', () => pilihDariRencanaWa('dlp'));
+    document.getElementById('btn-rencana-reset')?.addEventListener('click', () => {
+        filterRencanaAktif = null;
+        document.getElementById('btn-rencana-reset').style.display = 'none';
+        document.getElementById('pilih-semua').checked = false;
+        terapkanFilter();
+    });
 
     function gabunganKontak() {
         return [...kontakManual, ...pelangganDb];

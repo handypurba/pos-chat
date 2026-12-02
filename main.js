@@ -1133,12 +1133,16 @@ ipcMain.handle('workspace-hapus', (event, id) => {
     return { berhasil: true };
 });
 
-async function ambilPelangganDb() {
+async function ambilDataBroadcastDb() {
     const cfg = muatConfig();
-    const data = await ambilJson(`${cfg.apiBaseUrl}/api/pelanggan-broadcast`, {
+    return ambilJson(`${cfg.apiBaseUrl}/api/pelanggan-broadcast`, {
         'X-Api-Key': cfg.apiKey,
         'Accept': 'application/json',
     });
+}
+
+async function ambilPelangganDb() {
+    const data = await ambilDataBroadcastDb();
     return data.pelanggan;
 }
 
@@ -1158,6 +1162,11 @@ async function ambilSemuaKontakGabungan() {
 
 ipcMain.handle('ambil-pelanggan', async () => {
     return ambilPelangganDb();
+});
+
+ipcMain.handle('ambil-rencana-wa', async () => {
+    const data = await ambilDataBroadcastDb();
+    return data.rencana_wa || { dlp: [], hanmar_food: [] };
 });
 
 // Daftar hasil kampanye yang SEDANG berjalan (belum tersimpan ke riwayat) — kabar "sampai/dibaca"
