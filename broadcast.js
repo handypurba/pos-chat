@@ -613,7 +613,9 @@ async function kirimBroadcast(daftarPenerima, templatePesan, opsiJeda, lampiran,
                 }
 
                 tahap = 'kirim';
-                const templateAktif = poolTemplate ? poolTemplate[i % poolTemplate.length] : templatePesan;
+                const templateAktif = (typeof p.pesan === 'string' && p.pesan.trim())
+                    ? p.pesan
+                    : (poolTemplate ? poolTemplate[i % poolTemplate.length] : templatePesan);
                 const pesan = susunPesan(templateAktif, p.nama);
                 const isi = lampiran ? buatIsiLampiran(lampiran, pesan) : { text: pesan };
 
