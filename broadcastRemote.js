@@ -42,6 +42,7 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg }) {
             lampiran = await siapkanLampiran(job.lampiran_url, unduhFile);
         }
 
+        const slotKey = job.opsi_jeda?.slot === 'hf' ? 'hf' : 'dlp';
         await broadcast.kirimBroadcast(
             job.penerima,
             job.template_pesan,
@@ -49,12 +50,18 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg }) {
             lampiran,
             lapor,
             job.jam_operasional,
+            slotKey,
         );
     } catch (err) {
         await lapor({ status: 'gagal_total', pesanError: err.message });
     } finally {
         if (lampiran) fs.rm(lampiran.path, { force: true }, () => {});
     }
+}
+
+function adaSlotTerhubung(broadcast) {
+    return broadcast.statusKoneksi('dlp') === 'terhubung'
+        || broadcast.statusKoneksi('hf') === 'terhubung';
 }
 
 /** Jalankan otomatis di app.whenReady() — cukup dipanggil sekali. */
@@ -64,7 +71,7 @@ function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig }) {
         // baru kalau masih ada yang jalan, dan jangan ambil job kalau WA belum siap (job biarkan
         // 'menunggu' di server, dicoba lagi otomatis next interval, bukan gagal permanen).
         if (sedangProses) return;
-        if (broadcast.statusKoneksi() !== 'terhubung') return;
+        if (!adaSlotTerhubung(broadcast)) return;
 
         try {
             const cfg = muatConfig();
@@ -96,7 +103,7 @@ function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig }) {
 function mulaiPollingPrioritas({ requestJson, unduhFile, broadcast, muatConfig }) {
     setInterval(async () => {
         if (sedangProsesPrioritas) return;
-        if (broadcast.statusKoneksi() !== 'terhubung') return;
+        if (!adaSlotTerhubung(broadcast)) return;
 
         try {
             const cfg = muatConfig();
