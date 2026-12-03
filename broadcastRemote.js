@@ -29,12 +29,21 @@ async function siapkanLampiran(url, unduhFile) {
     return { path: tujuan, tipe: info.tipe, mimeType: info.mimeType, namaFile: info.namaFile };
 }
 
-async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg }) {
+async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg, onUiLog, onSelesaiJob }) {
     const headers = { 'X-Api-Key': cfg.apiKey, 'Accept': 'application/json' };
-    const lapor = (log) => requestJson('POST', `${cfg.apiBaseUrl}/api/broadcast-jobs/${job.id}/lapor`, headers, { log }).catch(() => {
-        // gagal lapor (jaringan HP/server lagi jelek) — kirimnya tetap lanjut, cuma progres di HP
-        // telat update; status akhir tetap coba dilaporkan di lapor() berikutnya.
-    });
+    const hasilLengkap = [];
+    const lapor = (log) => {
+        try {
+            onUiLog?.(log);
+            if (log?.id && ['terkirim', 'tidak_terdaftar', 'gagal'].includes(log.status)) {
+                hasilLengkap.push(log);
+            }
+        } catch {}
+        return requestJson('POST', `${cfg.apiBaseUrl}/api/broadcast-jobs/${job.id}/lapor`, headers, { log }).catch(() => {
+            // gagal lapor (jaringan HP/server lagi jelek) — kirimnya tetap lanjut, cuma progres di HP
+            // telat update; status akhir tetap coba dilaporkan di lapor() berikutnya.
+        });
+    };
 
     let lampiran = null;
     try {
@@ -56,6 +65,7 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg }) {
         await lapor({ status: 'gagal_total', pesanError: err.message });
     } finally {
         if (lampiran) fs.rm(lampiran.path, { force: true }, () => {});
+        try { onSelesaiJob?.(job, hasilLengkap); } catch {}
     }
 }
 
@@ -65,7 +75,7 @@ function adaSlotTerhubung(broadcast) {
 }
 
 /** Jalankan otomatis di app.whenReady() — cukup dipanggil sekali. */
-function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig }) {
+function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig, onUiLog, onSelesaiJob }) {
     setInterval(async () => {
         // Job kirim WA butuh waktu lama (jeda anti-banned 30-90 detik/pesan) — jangan mulai job
         // baru kalau masih ada yang jalan, dan jangan ambil job kalau WA belum siap (job biarkan
@@ -82,7 +92,7 @@ function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig }) {
             if (!data?.job) return;
 
             sedangProses = true;
-            await eksekusiJob(data.job, { requestJson, unduhFile, broadcast, cfg });
+            await eksekusiJob(data.job, { requestJson, unduhFile, broadcast, cfg, onUiLog, onSelesaiJob });
         } catch {
             // gagal polling (jaringan dll) — coba lagi di interval berikutnya, jangan sampai
             // melempar error yang menghentikan proses utama aplikasi

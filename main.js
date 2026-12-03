@@ -880,9 +880,28 @@ function mulaiSetelahLogin() {
     setTimeout(() => jalankanSemuaAturanFollowUp().catch(() => {}), 2 * 60 * 1000);
     setInterval(() => jalankanSemuaAturanFollowUp().catch(() => {}), JEDA_CEK_FOLLOWUP_JAM * 60 * 60 * 1000);
 
-    // Poll broadcast job yang dijadwalkan owner dari HP (pos.hanmar.id/broadcast-wa) — lihat
-    // broadcastRemote.js. Jalan terus di background selama aplikasi terbuka.
-    broadcastRemote.mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig });
+    // Poll broadcast job yang dijadwalkan dari server (HP / Broadcast WA Otomatis / Penagihan Piutang) —
+    // progres live diteruskan ke tab Broadcast WA di layar & hasil kampanye disimpan ke riwayat lokal.
+    broadcastRemote.mulaiPolling({
+        requestJson,
+        unduhFile,
+        broadcast,
+        muatConfig,
+        onUiLog: (log) => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('broadcast-log', log);
+            }
+        },
+        onSelesaiJob: (job, hasil) => {
+            if (Array.isArray(hasil) && hasil.length > 0) {
+                const slot = job?.opsi_jeda?.slot === 'hf' ? 'HF' : 'DLP';
+                const label = job?.opsi_jeda?.sumber === 'rencana_wa_otomatis'
+                    ? `[Otomatis ${slot}] `
+                    : `[Server ${slot}] `;
+                riwayat.simpanKampanye({ template: label + (job?.template_pesan || ''), hasil });
+            }
+        },
+    });
 
     // Jalur PRIORITAS — poll terpisah untuk WA invoice yang dibuat otomatis begitu kasir cetak
     // invoice (lihat InvoiceWaService di Laravel), supaya tetap langsung terkirim walau broadcast
