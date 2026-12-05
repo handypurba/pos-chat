@@ -551,6 +551,11 @@ function buatView(ws) {
         },
     });
     view.webContents.setUserAgent(UA_CHROME);
+    // Owner minta 5 Des 2026: bisukan suara telepon & notifikasi tab WA Admin DLP / Admin HF
+    // di laptop Owner (akun karyawan tetap bersuara normal; tab WA Pribadi/WA Bis Owner tetap bersuara).
+    if (userChatHub?.role === 'owner' && tabWaResmi(ws)) {
+        view.webContents.setAudioMuted(true);
+    }
     view.webContents.loadURL(ws.url);
     pantauJudul(ws, view);
 
