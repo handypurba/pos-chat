@@ -668,7 +668,7 @@
     </details>
 
     <section class="bc-langkah">
-        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan 2 nomor WhatsApp (Admin DLP &amp; Admin HF)</h2><p id="petunjuk-status">Otomatis memakai tab <b>Admin DLP</b> &amp; <b>Admin HF</b> yang sudah tertaut di sidebar kiri (<b>0 slot tambahan</b> — tidak kena limit 4 perangkat).</p></div></div>
+        <div class="bc-judul"><span class="bc-no">1</span><div><h2>Hubungkan 3 nomor WhatsApp (Admin DLP, Admin HF &amp; Admin Broadcast)</h2><p id="petunjuk-status">Otomatis memakai tab <b>Admin DLP</b>, <b>Admin HF</b>, &amp; <b>Admin Broadcast</b> yang sudah tertaut di sidebar kiri (<b>0 slot tambahan</b> — tidak kena limit 4 perangkat).</p></div></div>
         <div class="bc-isi">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
                 <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;">
@@ -2098,7 +2098,6 @@
         badge.textContent = status;
         badge.className = 'badge ' + status;
         if (status === 'terhubung') document.getElementById('qr-img').style.display = 'none';
-        document.getElementById('btn-logout-wa').style.display = status === 'terhubung' ? 'inline-block' : 'none';
     });
 
     document.getElementById('btn-logout-wa').addEventListener('click', async () => {

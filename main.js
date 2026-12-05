@@ -777,6 +777,7 @@ function tampilkanWorkspace(id) {
                 onPesanMasuk: (pesan) => mainWindow.webContents.send('broadcast-pesan-masuk', pesan),
             });
             broadcast.mulaiSemuaKoneksi();
+            broadcast.segarkanStatusSlot();
         } else {
             mainWindow.webContents.send('broadcast-status', broadcast.statusKoneksi('dlp'));
             mainWindow.webContents.send('broadcast-nomor', broadcast.nomorTerhubung('dlp'));
