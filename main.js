@@ -863,9 +863,11 @@ function mulaiSetelahLogin() {
     mainWindow.webContents.send('daftar-workspace', workspaces);
     if (workspaces.length > 0) tampilkanWorkspace(workspaces[0].id);
 
-    // Mode 0-Slot Tambahan (owner minta 2 Des 2026): kirim broadcast & penagihan piutang langsung
-    // lewat tab WhatsApp Web "Admin DLP" & "Admin HF" yang SUDAH tertaut di sidebar kiri.
-    const statusTabWaWeb = { dlp: 'terputus', hf: 'terputus' };
+    // Mode 0-Slot Tambahan (owner minta 2 Des 2026, diperluas 5 Des 2026): kirim broadcast,
+    // penagihan piutang, dan prospek DLP langsung lewat tab WhatsApp Web di sidebar kiri
+    // ("Admin DLP", "Admin HF", dan "Admin Broadcast").
+    const statusTabWaWeb = { dlp: 'terputus', hf: 'terputus', prospek: 'terputus' };
+    const LABEL_TAB_SLOT = { dlp: 'Admin DLP', hf: 'Admin HF', prospek: 'Admin Broadcast' };
     function cariTabWaWebUntukSlot(slotKey) {
         const daftarWa = workspaces.filter((ws) => ws.tipe === 'web' && (ws.url || '').includes('web.whatsapp.com') && views[ws.id]);
         const cocokNama = (ws, daftarKata) => {
@@ -875,12 +877,15 @@ function mulaiSetelahLogin() {
         if (slotKey === 'hf') {
             return daftarWa.find((ws) => cocokNama(ws, ['admin hf', 'hanmar food', ' hf'])) || null;
         }
+        if (slotKey === 'prospek') {
+            return daftarWa.find((ws) => cocokNama(ws, ['admin broadcast', 'admin broad', 'broadcast', 'prospek'])) || null;
+        }
         return daftarWa.find((ws) => cocokNama(ws, ['admin dlp', ' dlp'])) || null;
     }
 
     async function perbaruiStatusTabWaWeb() {
         let berubah = false;
-        for (const slotKey of ['dlp', 'hf']) {
+        for (const slotKey of ['dlp', 'hf', 'prospek']) {
             const ws = cariTabWaWebUntukSlot(slotKey);
             let st = 'terputus';
             if (ws && views[ws.id]) {
@@ -902,12 +907,12 @@ function mulaiSetelahLogin() {
     }
 
     broadcast.daftarkanPengirimTabWaWeb({
-        cekStatus: (slotKey) => statusTabWaWeb[slotKey === 'hf' ? 'hf' : 'dlp'] || 'terputus',
-        namaTab: (slotKey) => cariTabWaWebUntukSlot(slotKey)?.nama || (slotKey === 'hf' ? 'Admin HF' : 'Admin DLP'),
+        cekStatus: (slotKey) => statusTabWaWeb[slotKey] || 'terputus',
+        namaTab: (slotKey) => cariTabWaWebUntukSlot(slotKey)?.nama || LABEL_TAB_SLOT[slotKey] || 'Admin DLP',
         kirim: async (slotKey, nomorDigit, teks, lampiran, simulasiMengetik) => {
             const ws = cariTabWaWebUntukSlot(slotKey);
             if (!ws || !views[ws.id]) {
-                return { ok: false, pesanError: `Tab ${slotKey === 'hf' ? 'Admin HF' : 'Admin DLP'} tidak ditemukan di sidebar.` };
+                return { ok: false, pesanError: `Tab ${LABEL_TAB_SLOT[slotKey] || 'Admin DLP'} tidak ditemukan di sidebar.` };
             }
             return pantauChatWa.kirimPesanViaTabWa(views[ws.id], nomorDigit, teks, lampiran, simulasiMengetik, {
                 nativeImage,
@@ -939,10 +944,11 @@ function mulaiSetelahLogin() {
         },
         onSelesaiJob: (job, hasil) => {
             if (Array.isArray(hasil) && hasil.length > 0) {
-                const slot = job?.opsi_jeda?.slot === 'hf' ? 'HF' : 'DLP';
-                const label = job?.opsi_jeda?.sumber === 'rencana_wa_otomatis'
-                    ? `[Otomatis ${slot}] `
-                    : `[Server ${slot}] `;
+                const slotRaw = job?.opsi_jeda?.slot;
+                const slot = slotRaw === 'hf' ? 'HF' : (slotRaw === 'prospek' ? 'Admin Broadcast' : 'DLP');
+                const label = job?.opsi_jeda?.sumber === 'prospek_dlp'
+                    ? `[Prospek ${slot}] `
+                    : (job?.opsi_jeda?.sumber === 'rencana_wa_otomatis' ? `[Otomatis ${slot}] ` : `[Server ${slot}] `);
                 riwayat.simpanKampanye({ template: label + (job?.template_pesan || ''), hasil });
             }
         },

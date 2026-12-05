@@ -51,7 +51,8 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg, onUiLo
             lampiran = await siapkanLampiran(job.lampiran_url, unduhFile);
         }
 
-        const slotKey = job.opsi_jeda?.slot === 'hf' ? 'hf' : 'dlp';
+        const slotRaw = job.opsi_jeda?.slot;
+        const slotKey = ['hf', 'prospek'].includes(slotRaw) ? slotRaw : 'dlp';
         await broadcast.kirimBroadcast(
             job.penerima,
             job.template_pesan,
@@ -71,7 +72,8 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg, onUiLo
 
 function adaSlotTerhubung(broadcast) {
     return broadcast.statusKoneksi('dlp') === 'terhubung'
-        || broadcast.statusKoneksi('hf') === 'terhubung';
+        || broadcast.statusKoneksi('hf') === 'terhubung'
+        || broadcast.statusKoneksi('prospek') === 'terhubung';
 }
 
 /** Jalankan otomatis di app.whenReady() — cukup dipanggil sekali. */

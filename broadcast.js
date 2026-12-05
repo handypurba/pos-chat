@@ -40,6 +40,17 @@ const SLOTS = {
         koneksiGagalBerturut: 0,
         sedangMenyambung: false,
     },
+    prospek: {
+        key: 'prospek',
+        label: 'Admin Broadcast',
+        authDir: path.join(app.getPath('userData'), 'sesi-wa-broadcast-prospek'),
+        sock: null,
+        status: 'terputus',
+        nomor: null,
+        qrTerakhir: null,
+        koneksiGagalBerturut: 0,
+        sedangMenyambung: false,
+    },
 };
 
 function ambilSlot(slotKey = 'dlp') {
