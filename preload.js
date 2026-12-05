@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('chatHub', {
     simpanJedaLaporStatus: (detik) => ipcRenderer.invoke('jeda-lapor-status-simpan', detik),
     renameWorkspace: (id, namaBaru) => ipcRenderer.invoke('workspace-rename', { id, namaBaru }),
     editWorkspaceUrl: (id, urlBaru) => ipcRenderer.invoke('workspace-edit-url', { id, urlBaru }),
+    editWorkspaceWarna: (id, warnaBaru) => ipcRenderer.invoke('workspace-edit-warna', { id, warnaBaru }),
     reorderWorkspace: (urutanId) => ipcRenderer.invoke('workspace-reorder', urutanId),
     reloadWorkspace: (id) => ipcRenderer.send('workspace-reload', id),
     kembaliWorkspace: (id) => ipcRenderer.invoke('workspace-kembali', id),

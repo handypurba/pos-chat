@@ -298,6 +298,25 @@ function simpanUrlOverride(peta) {
     fs.writeFileSync(FILE_URL_WORKSPACE(), JSON.stringify(peta, null, 2));
 }
 
+/** Override warna tab sidebar per workspace id (diminta owner 5 Des 2026) -- supaya
+ * beberapa tab WhatsApp seperti Admin DLP, Admin HF, Admin Broadcast bisa dibedakan
+ * warnanya dengan cepat di sidebar dan tetap tersimpan saat aplikasi dibuka ulang. */
+const FILE_WARNA_WORKSPACE = () => path.join(app.getPath('userData'), 'workspace-warna.json');
+
+function muatWarnaOverride() {
+    const file = FILE_WARNA_WORKSPACE();
+    if (!fs.existsSync(file)) return {};
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf-8'));
+    } catch {
+        return {};
+    }
+}
+
+function simpanWarnaOverride(peta) {
+    fs.writeFileSync(FILE_WARNA_WORKSPACE(), JSON.stringify(peta, null, 2));
+}
+
 /** Urutan sidebar hasil drag-and-drop — disimpan terpisah juga (array id, urutan dari atas ke
  * bawah). Workspace baru yang belum pernah ada di urutan tersimpan (misalnya nanti nambah
  * workspace lagi) otomatis ditaruh di akhir, bukan hilang. */
@@ -371,9 +390,11 @@ function muatWorkspaces() {
 
     const namaOverride = muatNamaOverride();
     const urlOverride = muatUrlOverride();
+    const warnaOverride = muatWarnaOverride();
     workspaces.forEach((ws) => {
         if (namaOverride[ws.id]) ws.nama = namaOverride[ws.id];
         if (urlOverride[ws.id]) ws.url = urlOverride[ws.id];
+        if (warnaOverride[ws.id]) ws.warna = warnaOverride[ws.id];
     });
 
     const urutanId = muatUrutanOverride();
@@ -437,6 +458,25 @@ ipcMain.handle('workspace-edit-url', (event, { id, urlBaru }) => {
     views[id]?.webContents.loadURL(bersih);
 
     mainWindow?.webContents.send('daftar-workspace', workspaces);
+    return { berhasil: true };
+});
+
+ipcMain.handle('workspace-edit-warna', (event, { id, warnaBaru }) => {
+    const bersih = (warnaBaru || '').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(bersih)) {
+        return { berhasil: false, alasan: 'Format warna tidak valid' };
+    }
+
+    const ws = workspaces.find((w) => w.id === id);
+    if (!ws) return { berhasil: false, alasan: 'Workspace tidak ditemukan' };
+
+    ws.warna = bersih;
+    const warnaOverride = muatWarnaOverride();
+    warnaOverride[id] = bersih;
+    simpanWarnaOverride(warnaOverride);
+
+    mainWindow?.webContents.send('daftar-workspace', workspaces);
+    if (activeId) mainWindow?.webContents.send('workspace-aktif', activeId);
     return { berhasil: true };
 });
 

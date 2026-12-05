@@ -92,11 +92,23 @@
 
     .menu-konteks {
         position: fixed; background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.25);
-        padding: 4px; z-index: 60; min-width: 150px;
+        padding: 4px; z-index: 60; min-width: 170px;
     }
     .menu-konteks .item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-radius: 6px; color: #111827; }
     .menu-konteks .item:hover { background: #f3f4f6; }
     .menu-konteks .item.bahaya { color: #dc2626; }
+    .menu-konteks .bagian-warna {
+        padding: 8px 12px 10px; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; margin: 4px 0;
+    }
+    .menu-konteks .label-warna { font-size: 11px; color: #6b7280; margin-bottom: 6px; font-weight: 600; }
+    .menu-konteks .grid-warna { display: grid; grid-template-columns: repeat(5, 22px); gap: 6px; }
+    .menu-konteks .pilihan-warna {
+        width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent;
+        display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700;
+        transition: transform 0.1s;
+    }
+    .menu-konteks .pilihan-warna:hover { transform: scale(1.14); }
+    .menu-konteks .pilihan-warna.aktif { border-color: #111827; box-shadow: 0 0 0 1px #fff inset; }
 
     #login-overlay {
         position: fixed; inset: 0; background: #1f2937; z-index: 200;
@@ -1214,6 +1226,19 @@
         document.removeEventListener('click', tutupMenuKonteks);
     }
 
+    const PILIHAN_WARNA_TAB = [
+        { hex: '#0F6E56', nama: 'Hijau WA' },
+        { hex: '#16A34A', nama: 'Hijau Cerah' },
+        { hex: '#0D9488', nama: 'Toska' },
+        { hex: '#185FA5', nama: 'Biru' },
+        { hex: '#0284C7', nama: 'Biru Langit' },
+        { hex: '#6D28D9', nama: 'Ungu' },
+        { hex: '#DB2777', nama: 'Pink' },
+        { hex: '#DC2626', nama: 'Merah' },
+        { hex: '#D97706', nama: 'Oranye' },
+        { hex: '#475569', nama: 'Abu Gelap' },
+    ];
+
     function tampilkanMenuKonteks(x, y, ws, el) {
         tutupMenuKonteks();
         const menu = document.createElement('div');
@@ -1264,6 +1289,36 @@
             menu.appendChild(editUrl);
         }
 
+        // Pilihan warna tab (diminta owner 5 Des 2026) -- supaya tab WA seperti Admin DLP,
+        // Admin HF, Admin Broadcast gampang dibedakan secara visual di sidebar.
+        const bagianWarna = document.createElement('div');
+        bagianWarna.className = 'bagian-warna';
+        bagianWarna.addEventListener('click', (e) => e.stopPropagation());
+        const labelWarna = document.createElement('div');
+        labelWarna.className = 'label-warna';
+        labelWarna.textContent = 'Warna Tab';
+        bagianWarna.appendChild(labelWarna);
+
+        const gridWarna = document.createElement('div');
+        gridWarna.className = 'grid-warna';
+        const warnaSekarang = (ws.warna || '').toUpperCase();
+        PILIHAN_WARNA_TAB.forEach((w) => {
+            const bulatan = document.createElement('div');
+            bulatan.className = 'pilihan-warna' + (warnaSekarang === w.hex.toUpperCase() ? ' aktif' : '');
+            bulatan.style.background = w.hex;
+            bulatan.title = w.nama;
+            if (warnaSekarang === w.hex.toUpperCase()) bulatan.textContent = '✓';
+            bulatan.addEventListener('click', async () => {
+                tutupMenuKonteks();
+                const hasil = await window.chatHub.editWorkspaceWarna(ws.id, w.hex);
+                if (!hasil.berhasil) toast(hasil.alasan || 'Gagal ubah warna.', 'gagal');
+                else toast(`Warna tab "${ws.nama}" diubah ke ${w.nama}.`, 'sukses');
+            });
+            gridWarna.appendChild(bulatan);
+        });
+        bagianWarna.appendChild(gridWarna);
+        menu.appendChild(bagianWarna);
+
         if (ws.tipe !== 'broadcast') {
             const hapus = document.createElement('div');
             hapus.className = 'item bahaya';
@@ -1279,6 +1334,14 @@
         }
 
         document.body.appendChild(menu);
+        // Jaga agar menu tidak terpotong di bawah/kanan layar (terutama tab paling bawah)
+        const rect = menu.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight - 8) {
+            menu.style.top = Math.max(8, window.innerHeight - rect.height - 8) + 'px';
+        }
+        if (rect.right > window.innerWidth - 8) {
+            menu.style.left = Math.max(8, window.innerWidth - rect.width - 8) + 'px';
+        }
         setTimeout(() => document.addEventListener('click', tutupMenuKonteks), 0);
     }
 
