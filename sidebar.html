@@ -620,7 +620,14 @@
 </div>
 
 <div id="broadcast-panel">
-  <div class="bc-wrap">
+  <div id="bc-subtab-bar" style="position:sticky;top:0;z-index:20;height:52px;background:#ffffff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;padding:0 18px;gap:10px;">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button type="button" id="btn-subtab-bc-pelanggan" style="padding:7px 14px;border-radius:8px;border:1px solid #1e40af;background:#1e40af;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">📢 Broadcast Pelanggan</button>
+      <button type="button" id="btn-subtab-bc-prospek" style="padding:7px 14px;border-radius:8px;border:1px solid #d1d5db;background:#f9fafb;color:#374151;font-size:12px;font-weight:600;cursor:pointer;">🎯 Prospek DLP (Admin Broadcast)</button>
+    </div>
+    <button type="button" id="btn-reload-prospek-dlp" style="display:none;padding:6px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-size:12px;cursor:pointer;">↻ Muat Ulang</button>
+  </div>
+  <div class="bc-wrap" id="bc-wrap-pelanggan">
 
     <div class="bc-hero">
         <div>
@@ -687,6 +694,13 @@
                         <button class="aksi sekunder kecil" id="btn-muat-ulang-qr-hf">🔄 Muat Ulang QR</button>
                         <button class="aksi bahaya kecil" id="btn-logout-wa-hf" style="display:none;">Logout HF</button>
                     </div>
+                </div>
+                <div style="border:1px solid #ddd6fe;background:#f5f3ff;border-radius:10px;padding:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <b style="color:#5b21b6;font-size:13px;">🎯 Slot 3 — Admin Broadcast (Prospek)</b>
+                        <span id="slot-status-prospek" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#e5e7eb;color:#374151;">Menunggu...</span>
+                    </div>
+                    <div id="nomor-terhubung-prospek" style="font-size:12px;color:#4c1d95;margin-bottom:6px;">Memakai tab <b>Admin Broadcast</b> khusus chat pembuka prospek baru DLP (aman, terpisah dari nomor utama).</div>
                 </div>
             </div>
         </div>
@@ -2201,6 +2215,18 @@
 
     function perbaruiTampilanSlot(info) {
         if (!info || !info.slot) return;
+        if (info.slot === 'prospek') {
+            const badgeProspek = document.getElementById('slot-status-prospek');
+            if (badgeProspek) {
+                const terhubung = info.status === 'terhubung';
+                badgeProspek.textContent = info.viaTabWaWeb
+                    ? `Via Tab ${info.namaTab || 'Admin Broadcast'} ✓`
+                    : (terhubung ? 'Terhubung ✓' : 'Belum Terhubung');
+                badgeProspek.style.background = terhubung ? '#dcfce7' : '#fee2e2';
+                badgeProspek.style.color = terhubung ? '#166534' : '#991b1b';
+            }
+            return;
+        }
         const isHf = info.slot === 'hf';
         const badgeEl = document.getElementById(isHf ? 'slot-status-hf' : 'slot-status-dlp');
         const nomorEl = document.getElementById(isHf ? 'nomor-terhubung-hf' : 'nomor-terhubung');
@@ -2247,6 +2273,34 @@
     if (window.chatHub?.onBroadcastSlotUpdate) {
         window.chatHub.onBroadcastSlotUpdate(perbaruiTampilanSlot);
     }
+
+    // Sub-tab switcher di dalam panel Broadcast WA (Broadcast Pelanggan vs Prospek DLP)
+    (function initSubtabBroadcast() {
+        const btnPelanggan = document.getElementById('btn-subtab-bc-pelanggan');
+        const btnProspek = document.getElementById('btn-subtab-bc-prospek');
+        const btnReloadProspek = document.getElementById('btn-reload-prospek-dlp');
+        const wrapPelanggan = document.getElementById('bc-wrap-pelanggan');
+        if (!btnPelanggan || !btnProspek) return;
+
+        function setAktif(mode) {
+            const keProspek = mode === 'prospek';
+            btnPelanggan.style.background = keProspek ? '#f9fafb' : '#1e40af';
+            btnPelanggan.style.color = keProspek ? '#374151' : '#fff';
+            btnPelanggan.style.borderColor = keProspek ? '#d1d5db' : '#1e40af';
+
+            btnProspek.style.background = keProspek ? '#5b21b6' : '#f9fafb';
+            btnProspek.style.color = keProspek ? '#fff' : '#374151';
+            btnProspek.style.borderColor = keProspek ? '#5b21b6' : '#d1d5db';
+
+            if (btnReloadProspek) btnReloadProspek.style.display = keProspek ? 'inline-block' : 'none';
+            if (wrapPelanggan) wrapPelanggan.style.display = keProspek ? 'none' : 'block';
+            window.chatHub?.setSubtabProspekDlp?.(keProspek, false);
+        }
+
+        btnPelanggan.addEventListener('click', () => setAktif('pelanggan'));
+        btnProspek.addEventListener('click', () => setAktif('prospek'));
+        btnReloadProspek?.addEventListener('click', () => window.chatHub?.setSubtabProspekDlp?.(true, true));
+    })();
 
     // Preset Mode Sebar Pagi (08:00 - 12:00 WIB): hitung jeda panjang otomatis berdasarkan jumlah penerima
     document.getElementById('btn-sebar-pagi')?.addEventListener('click', () => {

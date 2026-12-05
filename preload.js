@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('chatHub', {
     renameWorkspace: (id, namaBaru) => ipcRenderer.invoke('workspace-rename', { id, namaBaru }),
     editWorkspaceUrl: (id, urlBaru) => ipcRenderer.invoke('workspace-edit-url', { id, urlBaru }),
     editWorkspaceWarna: (id, warnaBaru) => ipcRenderer.invoke('workspace-edit-warna', { id, warnaBaru }),
+    setSubtabProspekDlp: (aktif, reload = false) => ipcRenderer.invoke('prospek-dlp-subtab', { aktif, reload }),
     reorderWorkspace: (urutanId) => ipcRenderer.invoke('workspace-reorder', urutanId),
     reloadWorkspace: (id) => ipcRenderer.send('workspace-reload', id),
     kembaliWorkspace: (id) => ipcRenderer.invoke('workspace-kembali', id),

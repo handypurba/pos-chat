@@ -691,6 +691,38 @@ function aturUkuranView(view) {
     view.setAutoResize({ width: true, height: true });
 }
 
+// Sub-tab "Prospek DLP" di dalam tab Broadcast WA (owner minta 5 Des 2026) — memakai
+// BrowserView terpisah agar tidak kena blokir X-Frame-Options dan tidak menambah tab baru di sidebar.
+const SUBTAB_PROSPEK_TINGGI = 52;
+let prospekDlpView = null;
+let subtabProspekAktif = false;
+
+function aturUkuranProspekDlpView() {
+    if (!mainWindow || !prospekDlpView || prospekDlpView.webContents.isDestroyed()) return;
+    const { width, height } = mainWindow.getContentBounds();
+    prospekDlpView.setBounds({
+        x: SIDEBAR_WIDTH,
+        y: SUBTAB_PROSPEK_TINGGI,
+        width: Math.max(0, width - SIDEBAR_WIDTH),
+        height: Math.max(0, height - SUBTAB_PROSPEK_TINGGI),
+    });
+    prospekDlpView.setAutoResize({ width: true, height: true });
+}
+
+function pastikanProspekDlpView() {
+    if (prospekDlpView && !prospekDlpView.webContents.isDestroyed()) return prospekDlpView;
+    const cfg = muatConfig();
+    const base = (cfg.apiBaseUrl || 'https://pos.hanmar.id').replace(/\/+$/, '');
+    prospekDlpView = new BrowserView({
+        webPreferences: {
+            partition: 'persist:prospek-dlp',
+        },
+    });
+    prospekDlpView.webContents.setUserAgent(UA_CHROME);
+    prospekDlpView.webContents.loadURL(`${base}/prospek-dlp?embed=1`);
+    return prospekDlpView;
+}
+
 /** Ukur ulang tampilan tab yang SEDANG aktif -- dipanggil dari listener resize/maximize/dst
  * (lihat buatWindow()) DAN dari tombol manual "Segarkan Tampilan" di Alat Bantu (diminta owner
  * 17 Sep 2026, jaga-jaga kalau race condition-nya masih lolos di kasus tertentu, ada jalan
@@ -723,7 +755,13 @@ function tampilkanWorkspace(id) {
     if (!ws) return;
 
     if (ws.tipe === 'broadcast') {
-        mainWindow.setBrowserView(null);
+        if (subtabProspekAktif) {
+            const pv = pastikanProspekDlpView();
+            mainWindow.setBrowserView(pv);
+            aturUkuranProspekDlpView();
+        } else {
+            mainWindow.setBrowserView(null);
+        }
         if (!baileysSudahDimulai) {
             baileysSudahDimulai = true;
             broadcast.daftarkanListener({
@@ -1177,7 +1215,26 @@ ipcMain.on('tampilkan-view-modal', () => {
     if (activeId && views[activeId]) {
         mainWindow?.setBrowserView(views[activeId]);
         aturUkuranView(views[activeId]);
+    } else if (subtabProspekAktif && prospekDlpView && !prospekDlpView.webContents.isDestroyed()) {
+        mainWindow?.setBrowserView(prospekDlpView);
+        aturUkuranProspekDlpView();
     }
+});
+
+ipcMain.handle('prospek-dlp-subtab', (event, { aktif, reload }) => {
+    subtabProspekAktif = !!aktif;
+    const wsAktif = workspaces.find((w) => w.id === activeId);
+    if (!wsAktif || wsAktif.tipe !== 'broadcast') return { berhasil: true };
+
+    if (subtabProspekAktif) {
+        const pv = pastikanProspekDlpView();
+        if (reload) pv.webContents.reload();
+        mainWindow?.setBrowserView(pv);
+        aturUkuranProspekDlpView();
+    } else {
+        mainWindow?.setBrowserView(null);
+    }
+    return { berhasil: true };
 });
 
 /** Reload manual satu tab web (WA/Shopee/Tokped) — dipakai saat sesi baru login ulang atau
