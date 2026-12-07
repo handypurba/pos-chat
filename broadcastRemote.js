@@ -79,10 +79,12 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg, onUiLo
     }
 }
 
+function daftarSlotTerhubung(broadcast) {
+    return ['dlp', 'hf', 'prospek'].filter((s) => broadcast.statusKoneksi(s) === 'terhubung');
+}
+
 function adaSlotTerhubung(broadcast) {
-    return broadcast.statusKoneksi('dlp') === 'terhubung'
-        || broadcast.statusKoneksi('hf') === 'terhubung'
-        || broadcast.statusKoneksi('prospek') === 'terhubung';
+    return daftarSlotTerhubung(broadcast).length > 0;
 }
 
 /** Jalankan otomatis di app.whenReady() — cukup dipanggil sekali. */
@@ -92,14 +94,16 @@ function mulaiPolling({ requestJson, unduhFile, broadcast, muatConfig, onUiLog, 
         // baru kalau masih ada yang jalan, dan jangan ambil job kalau WA belum siap (job biarkan
         // 'menunggu' di server, dicoba lagi otomatis next interval, bukan gagal permanen).
         if (sedangProses) return;
-        if (!adaSlotTerhubung(broadcast)) return;
+        const slots = daftarSlotTerhubung(broadcast);
+        if (slots.length === 0) return;
 
         try {
             const cfg = muatConfig();
             if (!cfg.apiBaseUrl || !cfg.apiKey) return;
 
             const headers = { 'X-Api-Key': cfg.apiKey, 'Accept': 'application/json' };
-            const data = await requestJson('GET', `${cfg.apiBaseUrl}/api/broadcast-jobs/pending`, headers);
+            const qs = encodeURIComponent(slots.join(','));
+            const data = await requestJson('GET', `${cfg.apiBaseUrl}/api/broadcast-jobs/pending?slots=${qs}`, headers);
             if (!data?.job) return;
 
             sedangProses = true;
