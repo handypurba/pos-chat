@@ -721,22 +721,28 @@ async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMeng
     }
 
     // 2. Buka room chat target secara LANGSUNG & PASTI ke nomor tujuan lewat URL resmi
-    //    https://web.whatsapp.com/send?phone=628xxx (JANGAN pakai klik <a> yang bisa diabaikan WA Web
-    //    dan berisiko mengirim ke chat yang kebetulan sedang terbuka sebelumnya!).
-    const urlTarget = `https://web.whatsapp.com/send?phone=${encodeURIComponent(String(nomorDigit))}`;
+    //    https://web.whatsapp.com/send?phone=628xxx.
+    //    Tandai halaman lama dengan window.__hanmarPrevNav = true SEBELUM loadURL agar kita
+    //    TIDAK PERNAH salah mengetik & mengirim ke chat pelanggan sebelumnya jika reload lambat
+    //    atau batal!
+    const nomorBersih = String(nomorDigit).replace(/\D/g, '');
+    await wc.executeJavaScript('window.__hanmarPrevNav = true;').catch(() => {});
+
+    const urlTarget = `https://web.whatsapp.com/send?phone=${encodeURIComponent(nomorBersih)}`;
     try {
         await wc.loadURL(urlTarget);
     } catch {
-        // loadURL kadang melempar ERR_ABORTED saat WA Web redirect internal — lanjut tunggu DOM
+        // loadURL kadang melempar ERR_ABORTED saat WA Web redirect internal — lanjut tunggu DOM baru
     }
 
-    // Tunggu WA Web selesai memuat halaman & membuka chat nomor tujuan (atau muncul popup nomor tidak valid).
-    // Pastikan URL saat ini memang hasil navigasi ke web.whatsapp.com dan kotak ketik baru muncul.
+    // Tunggu WA Web BENAR-BENAR selesai reload (window.__hanmarPrevNav harus sudah hilang/undefined)
+    // lalu membuka chat nomor tujuan (atau muncul popup nomor tidak valid).
     await tunda(3500);
     let roomSiap = false;
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 60; i++) {
         const cek = await wc.executeJavaScript(`
             (function () {
+                if (window.__hanmarPrevNav === true) return 'tunggu_reload';
                 var popup = document.querySelector('[data-animate-modal-popup="true"]');
                 if (popup) {
                     var txt = (popup.innerText || '').toLowerCase();
@@ -760,6 +766,38 @@ async function kirimPesanViaTabWa(view, nomorDigit, teks, lampiran, simulasiMeng
             return { ok: false, status: 'tidak_terdaftar' };
         }
         if (cek === 'siap') {
+            // Tunggu 1,2 detik ekstra lalu pastikan ulang tidak ada popup "tidak valid" yang telat muncul
+            // dan jika header menampilkan nomor telepon mentah (+62 ...), pastikan digitnya cocok dgn target.
+            await tunda(1200);
+            const verifikasi = await wc.executeJavaScript(`
+                (function () {
+                    var popup = document.querySelector('[data-animate-modal-popup="true"]');
+                    if (popup) {
+                        var txt = (popup.innerText || '').toLowerCase();
+                        if (txt.includes('tidak valid') || txt.includes('invalid') || txt.includes('not on whatsapp') || txt.includes('tidak terdaftar')) {
+                            var btnOk = popup.querySelector('[data-testid="popup-controls-ok"], button');
+                            if (btnOk) btnOk.click();
+                            return { status: 'tidak_terdaftar' };
+                        }
+                    }
+                    var header = document.querySelector('#main header');
+                    var judulEl = header ? (header.querySelector('span[dir="auto"]') || header) : null;
+                    var judul = judulEl ? (judulEl.innerText || judulEl.textContent || '').trim() : '';
+                    return { status: 'ok', judul: judul };
+                })()
+            `).catch(() => ({ status: 'ok', judul: '' }));
+
+            if (verifikasi?.status === 'tidak_terdaftar') {
+                return { ok: false, status: 'tidak_terdaftar' };
+            }
+            // Jika judul header berupa nomor telepon (+62 xxx / 08xxx), pastikan 9 digit terakhir cocok!
+            const judulStr = String(verifikasi?.judul || '');
+            if (/^[\+\d\s\-\(\)]{8,}$/.test(judulStr)) {
+                const digitJudul = judulStr.replace(/\D/g, '');
+                if (digitJudul.length >= 9 && nomorBersih.length >= 9 && digitJudul.slice(-9) !== nomorBersih.slice(-9)) {
+                    return { ok: false, pesanError: 'Nomor di chat WA Web tidak cocok dengan target (' + judulStr + '), dibatalkan agar tidak salah kirim.' };
+                }
+            }
             roomSiap = true;
             break;
         }
