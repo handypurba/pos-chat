@@ -53,6 +53,15 @@ async function eksekusiJob(job, { requestJson, unduhFile, broadcast, cfg, onUiLo
 
         const slotRaw = job.opsi_jeda?.slot;
         const slotKey = ['hf', 'prospek'].includes(slotRaw) ? slotRaw : 'dlp';
+        try {
+            onUiLog?.({
+                status: 'mulai_remote',
+                jobId: job.id,
+                slot: slotKey,
+                sumber: job.opsi_jeda?.sumber || null,
+                penerima: Array.isArray(job.penerima) ? job.penerima : [],
+            });
+        } catch {}
         await broadcast.kirimBroadcast(
             job.penerima,
             job.template_pesan,

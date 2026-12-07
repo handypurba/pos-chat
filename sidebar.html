@@ -2749,6 +2749,9 @@
 
         el.innerHTML = daftar.map((k, i) => {
             const waktu = new Date(k.waktu).toLocaleString('id-ID');
+            const total = Array.isArray(k.hasil) ? k.hasil.length : 0;
+            const terkirim = (k.ringkasan?.terkirim || 0) + (k.ringkasan?.sampai || 0) + (k.ringkasan?.dibaca || 0);
+            const persen = total > 0 ? Math.min(100, Math.round((terkirim / total) * 100)) : 0;
             const ringkasanHtml = Object.entries(k.ringkasan).map(([s, j]) => `<span class="stat ${s}">${labelStatusRiwayat(s)}: ${j}</span>`).join(' ');
             const detailBaris = k.hasil.map(h =>
                 `<tr><td>${h.nama}</td><td>${h.telepon}</td><td><span class="tag-status ${h.status}">${labelStatusRiwayat(h.status)}</span></td></tr>`
@@ -2757,6 +2760,12 @@
                 <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;">
                     <div style="cursor:pointer;" onclick="document.getElementById('detail-riwayat-${i}').style.display = document.getElementById('detail-riwayat-${i}').style.display === 'none' ? 'block' : 'none';">
                         <strong style="font-size:13px;">${waktu}</strong> — ${ringkasanHtml}
+                        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;">
+                            <div style="flex:1;height:7px;background:#e5e7eb;border-radius:999px;overflow:hidden;">
+                                <div style="height:100%;width:${persen}%;background:#10b981;border-radius:999px;"></div>
+                            </div>
+                            <span style="font-size:11px;font-weight:700;color:#047857;">${terkirim}/${total} (${persen}%)</span>
+                        </div>
                     </div>
                     <div id="detail-riwayat-${i}" style="display:none;margin-top:8px;">
                         <table id="tabel-status" style="display:table;"><thead><tr><th>Nama</th><th>Telepon</th><th>Status</th></tr></thead><tbody>${detailBaris}</tbody></table>
@@ -2769,6 +2778,18 @@
 
     window.chatHub.onBroadcastLog((log) => {
         const infoJam = document.getElementById('info-jam-operasional');
+
+        if (log.status === 'mulai_remote' && Array.isArray(log.penerima) && log.penerima.length > 0) {
+            mulaiDashboard(log.penerima, {});
+            const labelSlot = log.slot === 'hf' ? 'Admin HF' : (log.slot === 'prospek' ? 'Admin Broadcast' : 'Admin DLP');
+            const labelSumber = log.sumber === 'prospek_dlp'
+                ? 'Prospek DLP'
+                : (log.sumber === 'rencana_wa_otomatis' ? 'Otomatis Harian' : 'Server');
+            dash.catatan = `🤖 Broadcast ${labelSumber} (${labelSlot}) sedang berjalan otomatis...`;
+            dash.selesaiCatatan = '';
+            perbaruiRingkasan();
+            return;
+        }
 
         if (log.status === 'menunggu_jam_operasional') {
             infoJam.style.display = 'block';
@@ -2807,6 +2828,7 @@
             dash.selesaiCatatan = ' selesai';
             perbaruiRingkasan();
             perbaruiInfoBatas();
+            setTimeout(() => muatRiwayat(), 600);
             return;
         }
 
