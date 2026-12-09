@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('chatHub', {
 
     muatTabDibungkam: () => ipcRenderer.invoke('tab-dibungkam-muat'),
     simpanTabDibungkam: (daftarId) => ipcRenderer.invoke('tab-dibungkam-simpan', daftarId),
+    statusSuara: () => ipcRenderer.invoke('suara-status'),
+    toggleSuara: () => ipcRenderer.invoke('suara-toggle'),
 
     muatLebarSidebar: () => ipcRenderer.invoke('sidebar-lebar-muat'),
     simpanLebarSidebar: (px) => ipcRenderer.invoke('sidebar-lebar-simpan', px),

@@ -591,9 +591,10 @@ function buatView(ws) {
         },
     });
     view.webContents.setUserAgent(UA_CHROME);
-    // Owner minta 5 Des 2026: bisukan suara telepon & notifikasi tab WA Admin DLP / Admin HF
-    // di laptop Owner (akun karyawan tetap bersuara normal; tab WA Pribadi/WA Bis Owner tetap bersuara).
-    if (userChatHub?.role === 'owner' && tabWaResmi(ws)) {
+    // Owner minta 9 Des 2026: master toggle suara ON/OFF (default OFF/senyap total di akun Owner
+    // supaya telepon masuk WA tidak berdering; karyawan tetap ON; tab dibungkam juga ikut di-mute).
+    const tabDibungkamAwal = alatBantu.muatTabDibungkam();
+    if (suaraMatiSaatIni() || tabDibungkamAwal.includes(ws.id)) {
         view.webContents.setAudioMuted(true);
     }
     view.webContents.loadURL(ws.url);
@@ -1497,10 +1498,41 @@ ipcMain.handle('dnd-muat', () => alatBantu.muatDnd());
 ipcMain.handle('dnd-simpan', (event, konfig) => alatBantu.simpanDnd(konfig));
 ipcMain.handle('dnd-cek', (event, platform) => alatBantu.dalamJamDnd(alatBantu.muatDnd(), platform));
 
+function suaraMatiSaatIni() {
+    const cfg = muatConfig();
+    if (typeof cfg.suaraMati === 'boolean') return cfg.suaraMati;
+    // Default senyap (OFF) untuk akun Owner agar telepon masuk WA tidak berdering; karyawan tetap ON.
+    return userChatHub?.role === 'owner';
+}
+
+function terapkanMuteSemuaTab() {
+    const matiGlobal = suaraMatiSaatIni();
+    const dibungkam = alatBantu.muatTabDibungkam();
+    for (const [id, v] of Object.entries(views)) {
+        if (v && !v.webContents.isDestroyed()) {
+            v.webContents.setAudioMuted(matiGlobal || dibungkam.includes(id));
+        }
+    }
+}
+
+ipcMain.handle('suara-status', () => ({ mati: suaraMatiSaatIni() }));
+ipcMain.handle('suara-toggle', () => {
+    const cfg = muatConfig();
+    const matiBaru = !suaraMatiSaatIni();
+    cfg.suaraMati = matiBaru;
+    simpanConfig(cfg);
+    terapkanMuteSemuaTab();
+    return { mati: matiBaru };
+});
+
 // --- Bungkam suara/toast per TAB, permanen (beda dari Jangan Ganggu di atas yang per platform
 // & terjadwal) -- diminta owner 8 Sep 2026. ---
 ipcMain.handle('tab-dibungkam-muat', () => alatBantu.muatTabDibungkam());
-ipcMain.handle('tab-dibungkam-simpan', (event, daftarId) => alatBantu.simpanTabDibungkam(daftarId));
+ipcMain.handle('tab-dibungkam-simpan', (event, daftarId) => {
+    const res = alatBantu.simpanTabDibungkam(daftarId);
+    terapkanMuteSemuaTab();
+    return res;
+});
 
 // --- Lebar sidebar (daftar tab) bisa digeser -- diminta owner 8 Sep 2026. 'sementara' dipanggil
 // TERUS selagi diseret (live, tidak ditulis ke disk); 'simpan' cuma sekali di mouseup (permanen).

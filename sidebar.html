@@ -1018,10 +1018,23 @@
         document.getElementById('login-email').focus();
     });
 
+    let suaraMatiGlobal = false;
+
+    function perbaruiTombolSuara() {
+        const btn = document.getElementById('btn-toggle-suara');
+        if (!btn) return;
+        btn.textContent = suaraMatiGlobal ? '🔇' : '🔊';
+        btn.title = suaraMatiGlobal
+            ? 'Suara POS Chat: MATI (termasuk dering telepon WA) — klik untuk menyalakan'
+            : 'Suara POS Chat: AKTIF — klik untuk mematikan semua suara & dering telepon';
+        btn.style.background = suaraMatiGlobal ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.28)';
+    }
+
     window.chatHub.onLoginBerhasil((user) => {
         loginOverlay.classList.remove('tampil');
         userBawah.innerHTML = `
             <div class="baris-tombol-bawah">
+                <div class="btn-alat-bantu" id="btn-toggle-suara" title="Toggle Suara ON/OFF">🔇</div>
                 <div class="btn-alat-bantu" id="btn-kirim-produk-wa-buka" title="Kirim / rekomendasi produk Hanmar POS ke chat WA">🛍️</div>
                 <div class="btn-alat-bantu" id="btn-alat-bantu" title="Balasan cepat, pengingat, jangan ganggu">🛠</div>
             </div>
@@ -1029,6 +1042,16 @@
             <div class="btn-logout-kecil" id="btn-logout-chathub">Logout</div>
         `;
         userBawah.style.display = 'flex';
+        window.chatHub.statusSuara().then((res) => {
+            suaraMatiGlobal = !!res?.mati;
+            perbaruiTombolSuara();
+        }).catch(() => {});
+        document.getElementById('btn-toggle-suara').addEventListener('click', async () => {
+            const res = await window.chatHub.toggleSuara();
+            suaraMatiGlobal = !!res?.mati;
+            perbaruiTombolSuara();
+            toast(suaraMatiGlobal ? '🔇 Semua suara & dering telepon POS Chat DIMATIKAN.' : '🔊 Suara POS Chat DIAKTIFKAN.', 'info');
+        });
         document.getElementById('btn-logout-chathub').addEventListener('click', async () => {
             if (!confirm('Logout dari POS Chat? Tab-tab chat akan ditutup (sesi WA/Shopee/Tokped di tiap tab tidak ikut hilang).')) return;
             await window.chatHub.logoutChatHub();
@@ -2048,6 +2071,7 @@
         }
         // Badge TETAP muncul walau lagi jam Jangan Ganggu ATAU tab ini masuk daftar dibungkam
         // (biar tidak kelewat kalau dibuka manual) — cuma suara & toast-nya yang dibungkam.
+        if (suaraMatiGlobal) return;
         const dibungkam = await window.chatHub.cekDnd(platform);
         const tabDibungkam = (await window.chatHub.muatTabDibungkam()).includes(workspaceId);
         if (dibungkam || tabDibungkam) return;
